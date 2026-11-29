@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
 import { safeRedirectPath } from '@/lib/safe-redirect'
-import { BRAND_NAME, BRAND_TAGLINE } from '@/lib/brand'
+import BrandLogo from '@/components/BrandLogo'
 import { CheckCircle2 } from 'lucide-react'
 import Link from 'next/link'
 
@@ -31,9 +31,8 @@ function LoginForm() {
       <div className="bg-white rounded-3xl shadow-xl w-full max-w-md p-10">
         
         {/* Logo */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-extrabold text-indigo-600">{BRAND_NAME}</h1>
-          <p className="text-gray-500 mt-2 text-sm">{BRAND_TAGLINE}</p>
+        <div className="flex justify-center mb-8">
+          <h1><BrandLogo height={96} priority /></h1>
         </div>
 
         {/* Welcome Text */}

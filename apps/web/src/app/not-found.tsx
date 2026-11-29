@@ -1,17 +1,14 @@
 import Link from 'next/link'
-import { Compass, Home, Search } from 'lucide-react'
-import { BRAND_NAME } from '@/lib/brand'
+import { Home, Search } from 'lucide-react'
+import BrandLogo from '@/components/BrandLogo'
 
 export default function NotFound() {
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
       <div className="max-w-lg w-full text-center">
-        {/* Logo, matching Navbar branding */}
-        <div className="flex items-center justify-center gap-2 mb-10">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center">
-            <Compass className="w-6 h-6 text-white" />
-          </div>
-          <span className="text-2xl font-bold text-gray-900">{BRAND_NAME}</span>
+        {/* Logo, as in the navbar */}
+        <div className="flex justify-center mb-10">
+          <Link href="/" aria-label="Snova home"><BrandLogo height={72} /></Link>
         </div>
 
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-10">
