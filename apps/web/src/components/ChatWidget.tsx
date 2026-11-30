@@ -7,6 +7,8 @@
 // {children}.
 
 import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { MessageCircle, X, Send, Loader2, Sparkles } from 'lucide-react'
 
 type Message = { role: 'user' | 'assistant'; content: string }
@@ -44,14 +46,37 @@ const WELCOME_MESSAGE: Message = {
     "Hi! I'm the Snova Assistant. Ask me about any college, entrance exam, or career path — cutoffs, placements, fees, eligibility, anything on the site.",
 }
 
+type Usage = { used: number; limit: number | null; planId: string; planName: string }
+
 export default function ChatWidget() {
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Daily allowance by plan: Free 10, Premium 50, Pro unlimited (null = not known yet)
+  const [usage, setUsage] = useState<Usage | null>(null)
+  const [signedOut, setSignedOut] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  const limitReached = !!usage && usage.limit !== null && usage.used >= usage.limit
+
+  // Each time the chat opens, find out whether the student is signed in and what's left today
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    fetch('/api/chat')
+      .then(async (res) => {
+        if (cancelled) return
+        if (res.status === 401) { setSignedOut(true); return }
+        const data = await res.json().catch(() => null)
+        if (res.ok && data?.usage) { setSignedOut(false); setUsage(data.usage) }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [open])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -82,7 +107,7 @@ export default function ChatWidget() {
 
   async function sendMessage() {
     const text = input.trim()
-    if (!text || loading) return
+    if (!text || loading || signedOut || limitReached) return
 
     const nextMessages: Message[] = [...messages, { role: 'user', content: text }]
     setMessages(nextMessages)
@@ -105,7 +130,19 @@ export default function ChatWidget() {
 
       const data = await res.json().catch(() => null)
 
+      if (res.status === 401) {
+        setSignedOut(true)
+        setInput(text) // keep what they typed for after signing in
+        setMessages((prev) => prev.slice(0, -1))
+        return
+      }
+      if (data?.usage) setUsage(data.usage)
       if (!res.ok) {
+        if (data?.code === 'limit') {
+          setInput(text)
+          setMessages((prev) => prev.slice(0, -1))
+          return
+        }
         setError(data?.error ?? "Couldn't get a response — please try again.")
         return
       }
@@ -153,7 +190,13 @@ export default function ChatWidget() {
             <Sparkles className="w-5 h-5" />
             <div>
               <p className="text-sm font-semibold leading-tight">Snova Assistant</p>
-              <p className="text-xs text-indigo-100 leading-tight">Ask about colleges, exams, careers</p>
+              <p className="text-xs text-indigo-100 leading-tight" aria-live="polite">
+                {usage
+                  ? usage.limit === null
+                    ? `Unlimited chat · ${usage.planName}`
+                    : `${Math.max(0, usage.limit - usage.used)} of ${usage.limit} messages left today`
+                  : 'Ask about colleges, exams, careers'}
+              </p>
             </div>
           </div>
 
@@ -179,10 +222,35 @@ export default function ChatWidget() {
                 </div>
               </div>
             )}
-            {error && <p className="text-xs text-red-500 text-center">{error}</p>}
+            {error && <p role="alert" className="text-xs text-red-700 text-center">{error}</p>}
           </div>
 
-          {/* Input */}
+          {signedOut ? (
+            <div className="border-t border-gray-100 p-4 flex-shrink-0 bg-white text-center">
+              <p className="text-sm text-gray-700">Sign in to chat with the Snova Assistant. It&apos;s free, with 10 messages a day.</p>
+              <Link
+                href={`/login?next=${encodeURIComponent(pathname || '/')}`}
+                className="mt-3 inline-flex items-center justify-center w-full rounded-xl bg-indigo-600 text-white text-sm font-semibold py-2.5 hover:bg-indigo-700 transition-colors"
+              >
+                Sign in to chat
+              </Link>
+            </div>
+          ) : limitReached && usage ? (
+            <div className="border-t border-gray-100 p-4 flex-shrink-0 bg-white text-center">
+              <p className="text-sm text-gray-700">
+                You&apos;ve used all {usage.limit} of today&apos;s messages on the {usage.planName} plan. They refresh at midnight.
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {usage.planId === 'free' ? 'Premium gives you 50 messages a day, and Pro unlimited chat.' : 'Pro gives you unlimited chat.'}
+              </p>
+              <Link
+                href="/pricing"
+                className="mt-3 inline-flex items-center justify-center w-full rounded-xl bg-indigo-600 text-white text-sm font-semibold py-2.5 hover:bg-indigo-700 transition-colors"
+              >
+                See plans
+              </Link>
+            </div>
+          ) : (
           <div className="border-t border-gray-100 p-3 flex items-end gap-2 flex-shrink-0 bg-white">
             <textarea
               ref={inputRef}
@@ -202,6 +270,7 @@ export default function ChatWidget() {
               <Send className="w-4 h-4" />
             </button>
           </div>
+          )}
         </div>
       )}
     </>

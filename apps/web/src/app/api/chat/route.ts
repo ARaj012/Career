@@ -16,6 +16,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import Groq from 'groq-sdk'
 import { GROQ_TOOLS, executeTool } from '@/lib/chat-tools'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
+import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { createAdminSupabaseClient } from '@/lib/supabase-admin'
+import { chatAllowance, chatUsedToday, countChatMessage, refundChatMessage } from '@/lib/chat-quota'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -48,12 +51,28 @@ Rules you must follow:
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
+const SIGN_IN = { error: 'Sign in to chat with the Snova Assistant. It’s free.', code: 'signin' }
+
+/** Today's chat allowance for the signed-in student (the widget shows "N messages left today") */
+export async function GET() {
+  const { data: { user } } = await (await createServerSupabaseClient()).auth.getUser()
+  if (!user) return NextResponse.json(SIGN_IN, { status: 401 })
+  const db = createAdminSupabaseClient()
+  const [allowance, used] = await Promise.all([chatAllowance(db, user.id), chatUsedToday(db, user.id)])
+  return NextResponse.json({ usage: { used, limit: allowance.limit, planId: allowance.planId, planName: allowance.planName } })
+}
+
 export async function POST(req: NextRequest) {
+  // Set once this message has been counted, so a failed answer can give it back
+  let counted: { userId: string } | null = null
+  const db = createAdminSupabaseClient()
   try {
     const ip = getClientIp(req.headers)
     const rateCheck = checkRateLimit(ip)
 
-    if (!rateCheck.allowed) {
+    // Only the per-minute burst limit applies here: the daily allowance is per student and plan (below),
+    // so Pro's unlimited chat isn't capped by the old 50-a-day per-IP limit
+    if (!rateCheck.allowed && (rateCheck.reason as string) !== 'daily') {
       const message =
         rateCheck.reason === 'daily'
           ? "You've reached today's message limit for this assistant. Please try again tomorrow."
@@ -87,6 +106,27 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Message too long (max 5000 chars)' }, { status: 400 })
       }
     }
+
+    // Chat is for signed-in students, with a daily allowance by plan (Free 10, Premium 50, Pro unlimited)
+    const { data: { user } } = await (await createServerSupabaseClient()).auth.getUser()
+    if (!user) return NextResponse.json(SIGN_IN, { status: 401 })
+    const allowance = await chatAllowance(db, user.id)
+    const used = await countChatMessage(db, user.id, allowance.limit)
+    if (used === null) {
+      const upgrade = allowance.planId === 'free'
+        ? ' Upgrade to Premium for 50 messages a day, or Pro for unlimited chat.'
+        : allowance.planId === 'premium' ? ' Upgrade to Pro for unlimited chat.' : ''
+      return NextResponse.json(
+        {
+          error: `You've used all ${allowance.limit} of today's messages on the ${allowance.planName} plan. They refresh at midnight.${upgrade}`,
+          code: 'limit',
+          usage: { used: allowance.limit, limit: allowance.limit, planId: allowance.planId, planName: allowance.planName },
+        },
+        { status: 429 }
+      )
+    }
+    counted = { userId: user.id }
+    const usage = { used, limit: allowance.limit, planId: allowance.planId, planName: allowance.planName }
 
     // Cap history sent to the model to keep latency bounded and stay
     // comfortably inside free-tier token limits
@@ -149,9 +189,11 @@ export async function POST(req: NextRequest) {
         "I'm having trouble finding a clear answer to that — could you try rephrasing, or ask about a specific college, exam, or career?"
     }
 
-    return NextResponse.json({ reply: finalText })
+    return NextResponse.json({ reply: finalText, usage })
   } catch (err: any) {
     console.error('Chat API error:', err)
+    // The student didn't get an answer, so this message doesn't count
+    if (counted) await refundChatMessage(db, counted.userId).catch(() => {})
     return NextResponse.json(
       { error: 'Something went wrong answering that. Please try again.' },
       { status: 500 }
