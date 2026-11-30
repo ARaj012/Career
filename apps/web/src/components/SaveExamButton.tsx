@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import { Heart, BookmarkCheck } from 'lucide-react'
+import { planLimitMessage } from '@/lib/plans'
 
 interface SaveExamButtonProps {
   examId: string
@@ -65,8 +66,13 @@ export default function SaveExamButton({ examId }: SaveExamButtonProps) {
           .from('user_saved_exams')
           .insert({ user_id: user.id, exam_id: examId })
         if (error) {
-          console.error('Error saving exam:', error)
-          alert('Failed to save exam. Please try again.')
+          const limit = planLimitMessage(error.message)
+          if (limit) {
+            if (window.confirm(`${limit}\n\nSee plans now?`)) window.location.href = '/pricing'
+          } else {
+            console.error('Error saving exam:', error)
+            alert('Failed to save exam. Please try again.')
+          }
           setToggling(false)
           return
         }

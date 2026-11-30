@@ -4,8 +4,11 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { Settings, Bell, Calendar, Clock, Save, X, Check, AlertCircle } from 'lucide-react'
+import PlanLock, { usePlan } from '@/components/PlanLock'
+import type { Plan } from '@/lib/plans'
 
 export default function ExamPreferencesPage({ params }: { params: Promise<{ examId: string }> }) {
+  const plan = usePlan()
   const [examId, setExamId] = useState<string>('')
   const [preferences, setPreferences] = useState({
     notifyRegistrationStart: true,
@@ -209,6 +212,8 @@ export default function ExamPreferencesPage({ params }: { params: Promise<{ exam
             </div>
           </div>
 
+          {/* Choosing reminder types and timing is a Pro feature; other plans see what their plan sends */}
+          {plan?.features.reminder_choice === true ? (<>
           {/* Notification Types */}
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -219,12 +224,8 @@ export default function ExamPreferencesPage({ params }: { params: Promise<{ exam
               {[
                 { key: 'notifyRegistrationStart', label: 'Registration Opening', icon: Calendar },
                 { key: 'notifyRegistrationEnd', label: 'Registration Closing', icon: Calendar },
-                { key: 'notifyAdmitCard', label: 'Admit Card Release', icon: Calendar },
                 { key: 'notifyExamDate', label: 'Exam Date', icon: Clock },
-                { key: 'notifyAnswerKey', label: 'Answer Key Release', icon: Calendar },
                 { key: 'notifyResult', label: 'Result Declaration', icon: Calendar },
-                { key: 'notifyDateChanges', label: 'Date Changes', icon: AlertCircle },
-                { key: 'notifyGeneralUpdates', label: 'General Updates', icon: Bell },
               ].map((item) => (
                 <div key={item.key} className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -287,8 +288,43 @@ export default function ExamPreferencesPage({ params }: { params: Promise<{ exam
               ))}
             </div>
           </div>
+          </>) : plan ? <PlanReminderSummary plan={plan} /> : null}
         </div>
       </div>
     </div>
+  )
+}
+
+const EVENT_LABEL: Record<string, string> = {
+  registration_start: 'Registration opening',
+  registration_end: 'Registration closing',
+  exam_date: 'Exam day',
+  result: 'Result',
+}
+
+/** What the student's plan sends for this exam, and how Pro lets them choose */
+function PlanReminderSummary({ plan }: { plan: Plan }) {
+  const events = (plan.features.reminder_events ?? []).map((e) => EVENT_LABEL[e] ?? e)
+  const days = [...(plan.features.reminder_days ?? [])].sort((a, b) => b - a).map((d) => (d === 0 ? 'on the day' : d === 1 ? '1 day before' : `${d} days before`))
+  return (
+    <>
+      <div className="bg-white rounded-xl shadow-sm p-6">
+        <h3 className="text-lg font-semibold text-gray-900 mb-3 flex items-center gap-2"><Bell className="w-5 h-5" /> Reminders on your {plan.planName} plan</h3>
+        <ul className="space-y-2 text-sm text-gray-700">
+          <li><span className="text-gray-500">Dates:</span> {events.join(', ') || 'None'}</li>
+          <li><span className="text-gray-500">When:</span> {days.join(', ') || 'None'}</li>
+          <li><span className="text-gray-500">How:</span> {plan.features.reminder_email ? 'Email and in-app notification' : 'In-app notification'}</li>
+        </ul>
+      </div>
+      <PlanLock
+        plan={plan}
+        feature="reminder_choice"
+        needs="Pro"
+        title="Choose your own reminders with Pro"
+        description="Pro sends every date (registration opening and closing, exam day, result) on the full countdown: 60, 30, 15, 7, 3 and 1 days before and on the day. You choose which ones you want for each exam."
+      >
+        {null}
+      </PlanLock>
+    </>
   )
 }

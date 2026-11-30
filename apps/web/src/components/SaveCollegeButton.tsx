@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import { Heart, BookmarkCheck } from 'lucide-react'
+import { planLimitMessage } from '@/lib/plans'
 
 interface SaveCollegeButtonProps {
   collegeId: string
@@ -66,8 +67,13 @@ export default function SaveCollegeButton({ collegeId }: SaveCollegeButtonProps)
           .from('user_saved_colleges')
           .insert({ user_id: user.id, college_id: collegeId })
         if (error) {
-          console.error('Error saving college:', error)
-          alert('Failed to save college. Please try again.')
+          const limit = planLimitMessage(error.message)
+          if (limit) {
+            if (window.confirm(`${limit}\n\nSee plans now?`)) window.location.href = '/pricing'
+          } else {
+            console.error('Error saving college:', error)
+            alert('Failed to save college. Please try again.')
+          }
           setToggling(false)
           return
         }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alertKey, alertLine, dueAlerts, renderDigest, todayIST, type ScheduleIn } from './exam-alerts'
+import { alertKey, alertLine, dueAlerts, planReminders, renderDigest, todayIST, type ScheduleIn } from './exam-alerts'
 
 const sched = (over: Partial<ScheduleIn> = {}): ScheduleIn => ({
   exam_id: 'e1', year: 2027, session: 'Default', registration_start: null, registration_end: '2026-11-24',
@@ -34,6 +34,48 @@ describe('dueAlerts', () => {
 
   it('ignores past dates', () => {
     expect(dueAlerts([sched()], null, '2027-02-01', new Set())).toHaveLength(0)
+  })
+})
+
+describe('reminders by plan', () => {
+  const free = planReminders({ reminder_events: ['exam_date'], reminder_days: [1], reminder_email: false, reminder_choice: false })
+  const premium = planReminders({ reminder_events: ['registration_end', 'exam_date'], reminder_days: [7, 1], reminder_email: true, reminder_choice: false })
+  const pro = planReminders({ reminder_events: ['registration_start', 'registration_end', 'exam_date', 'result'], reminder_days: [60, 30, 15, 7, 3, 1, 0], reminder_email: true, reminder_choice: true })
+  const all = sched({ registration_start: '2026-11-10', result_date: '2027-02-20' })
+  const events = (plan: ReturnType<typeof planReminders>, today: string) => dueAlerts([all], null, today, new Set(), plan).map((a) => `${a.event}@${a.threshold}`)
+
+  it('Free: exam day only, the day before, no email', () => {
+    expect(free.email).toBe(false)
+    expect(events(free, '2026-11-23')).toEqual([]) // registration closes tomorrow: not on Free
+    expect(events(free, '2027-01-14')).toEqual([]) // exam in 7 days: too early for Free
+    expect(events(free, '2027-01-20')).toEqual(['exam_date@1'])
+  })
+
+  it('Premium: registration closing and exam day, 7 and 1 days before, by email', () => {
+    expect(premium.email).toBe(true)
+    expect(events(premium, '2026-11-17')).toEqual(['registration_end@7'])
+    expect(events(premium, '2026-11-20')).toEqual(['registration_end@7']) // 4 days left: still the 7-day step (sent once in practice)
+    expect(events(premium, '2027-01-20')).toEqual(['exam_date@1'])
+    expect(events(premium, '2027-02-19')).toEqual([]) // results: Pro only
+  })
+
+  it('Pro: every date on the full countdown, and the student can choose', () => {
+    expect(events(pro, '2027-02-19')).toEqual(['result@1'])
+    expect(events(pro, '2026-12-22')).toEqual(['exam_date@30', 'result@60']) // result is exactly 60 days away
+    expect(events(pro, '2027-01-21')).toEqual(['exam_date@0', 'result@30']) // result is exactly 30 days later
+    const onlyExam = {
+      notify_registration_start: false, notify_registration_end: false, notify_exam_date: true, notify_result: false,
+      countdown_reminders: true, countdown_days: [3], is_tracking_enabled: true,
+    }
+    expect(dueAlerts([all], onlyExam, '2027-01-18', new Set(), pro).map((a) => a.event)).toEqual(['exam_date'])
+  })
+
+  it('Free and Premium ignore per-exam settings (choosing is a Pro feature)', () => {
+    const turnedOff = {
+      notify_registration_start: false, notify_registration_end: false, notify_exam_date: false, notify_result: false,
+      countdown_reminders: false, countdown_days: null, is_tracking_enabled: true,
+    }
+    expect(dueAlerts([all], turnedOff, '2027-01-20', new Set(), free).map((a) => a.event)).toEqual(['exam_date'])
   })
 })
 

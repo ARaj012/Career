@@ -90,6 +90,10 @@ export default function TrackExamButton({ examId, examSlug }: TrackExamButtonPro
           window.location.href = '/pricing'
           return
         }
+        if (data.code === 'plan_limit') {
+          if (window.confirm(`${data.error}\n\nSee plans now?`)) window.location.href = '/pricing'
+          return
+        }
         console.error('Tracking error details:', data)
         throw new Error(data.error || data.details || 'Failed to track exam')
       }

@@ -15,7 +15,7 @@ config({ path: '.env.local' })
 
 import { createClient } from '@supabase/supabase-js'
 import {
-  alertKey, alertLine, dueAlerts, emailConfigured, renderDigest, sendEmail, todayIST,
+  alertKey, alertLine, dueAlerts, emailConfigured, planReminders, renderDigest, sendEmail, todayIST,
   type DigestItem, type PrefIn, type ScheduleIn,
 } from '../src/lib/exam-alerts'
 
@@ -56,13 +56,22 @@ async function main() {
     return
   }
 
-  const [{ data: schedules }, { data: exams }, { data: log }, { data: settings }, { data: accounts }] = await Promise.all([
+  const [{ data: schedules }, { data: exams }, { data: log }, { data: settings }, { data: accounts }, { data: subs }, { data: plans }] = await Promise.all([
     db.from('exam_schedules').select('exam_id, year, session, registration_start, registration_end, exam_date_start, result_date, data_status').in('exam_id', examIds),
     db.from('exams').select('id, name, slug').in('id', examIds),
     db.from('exam_alert_log').select('user_id, exam_id, event, event_date, threshold').in('user_id', userIds).gte('event_date', today),
     db.from('user_alert_settings').select('user_id, email_alerts, unsubscribe_token').in('user_id', userIds),
     db.from('user_accounts').select('user_id, email, full_name, is_active').in('user_id', userIds),
+    db.from('user_subscriptions').select('user_id, plan_id, status, current_period_end').in('user_id', userIds).eq('status', 'active'),
+    db.from('subscription_plans').select('id, features'),
   ])
+  // Each student's reminder rules come from their plan (a paid plan that has run out counts as Free)
+  const featuresOf = new Map((plans ?? []).map((p) => [p.id as string, p.features as Record<string, unknown>]))
+  const planIdOf = new Map((subs ?? []).map((s) => {
+    const expired = s.plan_id !== 'free' && s.current_period_end && Date.parse(s.current_period_end) < Date.now()
+    return [s.user_id as string, expired ? 'free' : (s.plan_id as string)]
+  }))
+  const remindersFor = (userId: string) => planReminders(featuresOf.get(planIdOf.get(userId) ?? 'free'))
   const byExam = new Map<string, ScheduleIn[]>()
   for (const s of (schedules ?? []) as ScheduleIn[]) {
     if (!byExam.has(s.exam_id)) byExam.set(s.exam_id, [])
@@ -82,10 +91,11 @@ async function main() {
     const account = accountOf.get(userId)
     if (account && account.is_active === false) continue
     const items: DigestItem[] = []
+    const plan = remindersFor(userId)
     for (const examId of tracked.get(userId)!) {
       const exam = examOf.get(examId)
       if (!exam) continue
-      for (const a of dueAlerts(byExam.get(examId) ?? [], prefOf.get(`${userId}|${examId}`) ?? null, today, sentFor.get(userId) ?? new Set())) {
+      for (const a of dueAlerts(byExam.get(examId) ?? [], prefOf.get(`${userId}|${examId}`) ?? null, today, sentFor.get(userId) ?? new Set(), plan)) {
         items.push({ ...a, examName: exam.name, examUrl: `${appUrl}/exams/${exam.slug}` })
       }
     }
@@ -98,7 +108,8 @@ async function main() {
       const { data } = await db.from('user_alert_settings').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: false }).select('user_id, email_alerts, unsubscribe_token').single()
       setting = data ?? undefined
     }
-    const wantsEmail = setting?.email_alerts !== false && !!account?.email
+    // Email reminders are part of Premium and Pro; Free gets the in-app notification only
+    const wantsEmail = plan.email && setting?.email_alerts !== false && !!account?.email
     const unsubscribeUrl = `${appUrl}/alerts/unsubscribe?token=${setting?.unsubscribe_token ?? ''}`
     const digest = renderDigest({ name: account?.full_name, items, appUrl, unsubscribeUrl })
 

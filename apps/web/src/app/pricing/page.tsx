@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { Check, X, Sparkles, Crown, Zap, Star, ArrowRight, Loader2 } from 'lucide-react'
 import Link from 'next/link'
+import { PLAN_ROWS } from '@/lib/plan-display'
+import type { PlanFeatures } from '@/lib/plans'
 
 interface Plan {
   id: string
@@ -46,72 +48,27 @@ export default function PricingPage() {
             price_monthly: 0,
             price_yearly: 0,
             currency: 'INR',
-            features: {
-              career_browsing: true,
-              college_info: true,
-              exam_info: true,
-              ai_chat_messages: 5,
-              recommendations: false,
-              scholarships: true,
-              roadmaps: false,
-              career_comparison: false,
-              college_comparison: false,
-              save_items: 10,
-              priority_support: false,
-              career_assessment: false,
-              mentorship: false,
-              advanced_analytics: false,
-            },
+            features: { ai_chat_messages: 10, ai_chat_period: 'day', ai_advice: 3, ai_advice_period: 'month', saved_items: 10, tracked_exams: 2, reminder_events: ['exam_date'], reminder_days: [1], reminder_email: false, reminder_choice: false, study_roadmap: false, daily_planner: false, recommendation_history: false, priority_support: false },
             display_order: 1,
           },
           {
             id: 'premium',
             name: 'Premium',
             description: 'For serious students',
-            price_monthly: 299,
-            price_yearly: 2999,
+            price_monthly: 499,
+            price_yearly: 3588,
             currency: 'INR',
-            features: {
-              career_browsing: true,
-              college_info: true,
-              exam_info: true,
-              ai_chat_messages: 50,
-              recommendations: true,
-              scholarships: true,
-              roadmaps: true,
-              career_comparison: true,
-              college_comparison: true,
-              save_items: 50,
-              priority_support: true,
-              career_assessment: true,
-              mentorship: false,
-              advanced_analytics: false,
-            },
+            features: { ai_chat_messages: 50, ai_chat_period: 'day', ai_advice: 20, ai_advice_period: 'month', saved_items: 'unlimited', tracked_exams: 10, reminder_events: ['registration_end', 'exam_date'], reminder_days: [7, 1], reminder_email: true, reminder_choice: false, study_roadmap: true, daily_planner: false, recommendation_history: true, priority_support: false },
             display_order: 2,
           },
           {
             id: 'pro',
             name: 'Pro',
             description: 'For career-focused students',
-            price_monthly: 599,
-            price_yearly: 5999,
+            price_monthly: 899,
+            price_yearly: 7788,
             currency: 'INR',
-            features: {
-              career_browsing: true,
-              college_info: true,
-              exam_info: true,
-              ai_chat_messages: 'unlimited',
-              recommendations: true,
-              scholarships: true,
-              roadmaps: true,
-              career_comparison: true,
-              college_comparison: true,
-              save_items: 'unlimited',
-              priority_support: true,
-              career_assessment: true,
-              mentorship: true,
-              advanced_analytics: true,
-            },
+            features: { ai_chat_messages: 'unlimited', ai_chat_period: 'day', ai_advice: 'unlimited', ai_advice_period: 'month', saved_items: 'unlimited', tracked_exams: 'unlimited', reminder_events: ['registration_start', 'registration_end', 'exam_date', 'result'], reminder_days: [60, 30, 15, 7, 3, 1, 0], reminder_email: true, reminder_choice: true, study_roadmap: true, daily_planner: true, recommendation_history: true, priority_support: true },
             display_order: 3,
           },
         ])
@@ -172,18 +129,6 @@ export default function PricingPage() {
       case 'pro': return 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:from-amber-600 hover:to-orange-600'
       default: return 'bg-gray-100 text-gray-700 hover:bg-gray-200'
     }
-  }
-
-  const formatPrice = (price: number) => {
-    return price === 0 ? 'Free' : `₹${price}`
-  }
-
-  const formatFeatureValue = (value: any) => {
-    if (value === true || value === 'true') return 'Included'
-    if (value === false || value === 'false') return 'Not included'
-    if (value === 'unlimited') return 'Unlimited'
-    if (typeof value === 'number') return value.toString()
-    return value
   }
 
   const handleSubscribe = async (planId: string) => {
@@ -342,9 +287,17 @@ export default function PricingPage() {
   }
 
   // What paying yearly saves against 12 monthly payments, from the real prices (rounded down)
-  const yearlySaving = Math.max(0, ...plans
+  const savings = plans
     .filter((p) => Number(p.price_monthly) > 0 && Number(p.price_yearly) > 0)
-    .map((p) => Math.floor((1 - Number(p.price_yearly) / (Number(p.price_monthly) * 12)) * 100)))
+    .map((p) => Math.floor((1 - Number(p.price_yearly) / (Number(p.price_monthly) * 12)) * 100))
+  const yearlySaving = Math.max(0, ...savings)
+  const savingLabel = new Set(savings).size > 1 ? `Save up to ${yearlySaving}%` : `Save ${yearlySaving}%`
+
+  // Plans rank Free < Premium < Pro: a member is never offered a plan below their own
+  const RANK: Record<string, number> = { free: 0, premium: 1, pro: 2 }
+  const currentRank = RANK[currentPlan ?? 'free'] ?? 0
+  const currentPlanName = plans.find((p) => p.id === currentPlan)?.name ?? 'your plan'
+  const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -377,7 +330,7 @@ export default function PricingPage() {
                 billingCycle === 'yearly' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              Yearly {yearlySaving > 0 && <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full ml-1">Save {yearlySaving}%</span>}
+              Yearly {yearlySaving > 0 && <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full ml-1">{savingLabel}</span>}
             </button>
           </div>
         </div>
@@ -388,8 +341,14 @@ export default function PricingPage() {
             const Icon = getIcon(plan.id)
             const iconColor = getIconColor(plan.id)
             const buttonColor = getButtonColor(plan.id)
-            const price = billingCycle === 'monthly' ? plan.price_monthly : plan.price_yearly
+            const monthly = Number(plan.price_monthly)
+            const yearly = Number(plan.price_yearly)
+            // Yearly plans are shown as what they work out to per month, with the amount billed below
+            const perMonth = billingCycle === 'monthly' ? monthly : yearly / 12
+            const yearSaving = monthly * 12 - yearly
             const isCurrentPlan = currentPlan === plan.id
+            // A lower plan than the member's own is already included in theirs
+            const isIncludedInCurrent = !!user && !isCurrentPlan && (RANK[plan.id] ?? 0) < currentRank
 
             return (
               <div
@@ -417,45 +376,52 @@ export default function PricingPage() {
                 </div>
 
                 <div className="mb-6">
-                  <span className="text-4xl font-bold text-gray-900">{formatPrice(price)}</span>
-                  {price > 0 && <span className="text-gray-500">/{billingCycle}</span>}
+                  <span className="text-4xl font-bold text-gray-900">{perMonth > 0 ? rupees(perMonth) : 'Free'}</span>
+                  {perMonth > 0 && <span className="text-gray-500">/month</span>}
+                  {perMonth > 0 && billingCycle === 'yearly' && (
+                    <p className="text-sm text-gray-500 mt-1">
+                      {rupees(yearly)} billed once a year
+                      {yearSaving > 0 && <span className="text-green-700 font-medium"> · you save {rupees(yearSaving)}</span>}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-3 mb-8">
-                  {Object.entries(plan.features).map(([key, value]) => {
-                    const featureName = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
-                    const featureValue = formatFeatureValue(value)
-                    const isIncluded = value !== false && value !== 'false'
-
+                  {/* Free for everyone, then what this plan adds */}
+                  <div className="flex items-start gap-3">
+                    <Check className="w-5 h-5 text-green-700 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-sm text-gray-700">All careers, colleges, exams, scholarships and comparison tools</p>
+                  </div>
+                  {PLAN_ROWS.filter((row) => !row.everyone).map((row) => {
+                    const value = row.value(plan.features as PlanFeatures)
                     return (
-                      <div key={key} className="flex items-start gap-3">
-                        {isIncluded ? (
-                          <Check className="w-5 h-5 text-green-700 flex-shrink-0 mt-0.5" />
+                      <div key={row.label} className="flex items-start gap-3">
+                        {value === false ? (
+                          <X className="w-5 h-5 text-gray-300 flex-shrink-0 mt-0.5" aria-label="Not included" />
                         ) : (
-                          <X className="w-5 h-5 text-gray-300 flex-shrink-0 mt-0.5" />
+                          <Check className="w-5 h-5 text-green-700 flex-shrink-0 mt-0.5" aria-hidden="true" />
                         )}
                         <div>
-                          <p className="text-sm text-gray-700">{featureName}</p>
-                          {typeof value === 'number' && value > 0 && (
-                            <p className="text-xs text-gray-500">{featureValue} per month</p>
-                          )}
+                          <p className={`text-sm ${value === false ? 'text-gray-500' : 'text-gray-700'}`}>{row.label}</p>
+                          {typeof value === 'string' && <p className="text-xs text-gray-500">{value}</p>}
                         </div>
                       </div>
                     )
                   })}
                 </div>
 
-                <button
-                  onClick={() => handleSubscribe(plan.id)}
-                  disabled={isCurrentPlan}
-                  className={`w-full py-3 rounded-xl font-medium transition-colors ${
-                    isCurrentPlan 
-                      ? 'bg-gray-100 text-gray-600 cursor-not-allowed' 
-                      : buttonColor
-                  }`}
-                >
-                  {isCurrentPlan ? 'Current Plan' : plan.id === 'free' ? 'Switch to Free' : 'Upgrade Now'}
-                </button>
+                {isCurrentPlan || isIncludedInCurrent ? (
+                  <p className="w-full py-3 rounded-xl font-medium text-center bg-gray-100 text-gray-600">
+                    {isCurrentPlan ? 'Current plan' : `Included in ${currentPlanName}`}
+                  </p>
+                ) : (
+                  <button
+                    onClick={() => handleSubscribe(plan.id)}
+                    className={`w-full py-3 rounded-xl font-medium transition-colors ${buttonColor}`}
+                  >
+                    {plan.id === 'free' ? 'Get started free' : user ? `Upgrade to ${plan.name}` : `Get ${plan.name}`}
+                  </button>
+                )}
               </div>
             )
           })}
@@ -477,35 +443,19 @@ export default function PricingPage() {
                 </tr>
               </thead>
               <tbody>
-                {[
-                  'career_browsing',
-                  'college_info', 
-                  'exam_info',
-                  'ai_chat_messages',
-                  'recommendations',
-                  'scholarships',
-                  'roadmaps',
-                  'career_comparison',
-                  'college_comparison',
-                  'save_items',
-                  'priority_support',
-                  'career_assessment',
-                  'mentorship',
-                  'advanced_analytics'
-                ].map(feature => (
-                  <tr key={feature} className="border-b border-gray-100">
-                    <td className="py-3 px-4 text-sm text-gray-700">
-                      {feature.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                    </td>
-                    {plans.map(plan => {
-                      const value = plan.features[feature]
-                      const isIncluded = value !== false && value !== 'false'
+                {PLAN_ROWS.map((row) => (
+                  <tr key={row.label} className="border-b border-gray-100">
+                    <td className="py-3 px-4 text-sm text-gray-700">{row.label}</td>
+                    {plans.map((plan) => {
+                      const value = row.value(plan.features as PlanFeatures)
                       return (
-                        <td key={plan.id} className="text-center py-3 px-4">
-                          {isIncluded ? (
-                            <Check className="w-5 h-5 text-green-700 mx-auto" />
+                        <td key={plan.id} className="text-center py-3 px-4 text-sm text-gray-700">
+                          {value === true ? (
+                            <Check className="w-5 h-5 text-green-700 mx-auto" aria-label="Included" />
+                          ) : value === false ? (
+                            <X className="w-5 h-5 text-gray-300 mx-auto" aria-label="Not included" />
                           ) : (
-                            <X className="w-5 h-5 text-gray-300 mx-auto" />
+                            value
                           )}
                         </td>
                       )
@@ -524,19 +474,19 @@ export default function PricingPage() {
             {[
               {
                 q: "Can I change my plan later?",
-                a: "Yes, you can upgrade or downgrade your plan at any time. Changes take effect immediately."
+                a: "Yes. You can upgrade at any time, and the new plan starts straight away for a full month or year from that day. To move to a lower plan, cancel on the Subscription page: you keep your current plan until the end of the period you paid for, then you can choose another."
               },
               {
-                q: "What payment methods do you accept?",
-                a: "We accept all major credit cards, debit cards, UPI, and net banking through Razorpay."
+                q: "How do I pay?",
+                a: "Payments go through Razorpay: cards, UPI and net banking. While Snova is being tested, payments run in test mode and no money is taken."
               },
               {
                 q: "Is there a free trial?",
-                a: "Our Free plan is always available with basic features. Premium plans have a 7-day money-back guarantee."
+                a: "The Free plan is free for as long as you like, so you can try Snova before paying. Paid plans don't have a separate trial. Refund terms will be published before real payments start."
               },
               {
                 q: "Can I cancel my subscription?",
-                a: "Yes, you can cancel anytime. Your access continues until the end of your billing period."
+                a: "Yes, any time, on the Subscription page. You keep your plan until the end of the period you paid for, then your account moves to Free. Nothing you saved is deleted."
               }
             ].map((faq, i) => (
               <div key={i} className="bg-white rounded-xl border border-gray-200 p-6">

@@ -9,6 +9,7 @@ import EmailAlertsToggle from '@/components/EmailAlertsToggle'
 import ExamCountdown from '@/components/ExamCountdown'
 import ExamCalendar from '@/components/ExamCalendar'
 import ExamRoadmap from '@/components/ExamRoadmap'
+import PlanLock, { usePlan } from '@/components/PlanLock'
 import DailyTaskList from '@/components/DailyTaskList'
 
 interface TrackedExam {
@@ -42,6 +43,8 @@ interface TrackedExam {
 }
 
 export default function MyExamsPage() {
+  // Study roadmap (Premium) and daily planner (Pro) depend on the plan
+  const plan = usePlan()
   const [trackedExams, setTrackedExams] = useState<TrackedExam[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'interested' | 'definitely_giving'>('all')
@@ -327,11 +330,19 @@ export default function MyExamsPage() {
 
                           {item.showRoadmap && (
                             <div className="bg-white rounded-xl border border-gray-200 p-4">
-                              <ExamRoadmap 
-                                examId={item.exam_id} 
-                                examTitle={examName} 
-                                examDate={examDate}
-                              />
+                              <PlanLock
+                                plan={plan}
+                                feature="study_roadmap"
+                                needs="Premium"
+                                title="Study roadmaps are part of Premium"
+                                description="Get a phase-by-phase plan sized to the days left before your exam."
+                              >
+                                <ExamRoadmap
+                                  examId={item.exam_id}
+                                  examTitle={examName}
+                                  examDate={examDate}
+                                />
+                              </PlanLock>
                             </div>
                           )}
 
@@ -359,11 +370,19 @@ export default function MyExamsPage() {
                           </button>
 
                           {item.showTasks && (
-                            <DailyTaskList 
-                              examId={item.exam_id} 
-                              examTitle={examName} 
-                              daysRemaining={daysRemaining}
-                            />
+                            <PlanLock
+                              plan={plan}
+                              feature="daily_planner"
+                              needs="Pro"
+                              title="The daily study planner is part of Pro"
+                              description="Plan each day's study tasks for this exam and track your progress."
+                            >
+                              <DailyTaskList
+                                examId={item.exam_id}
+                                examTitle={examName}
+                                daysRemaining={daysRemaining}
+                              />
+                            </PlanLock>
                           )}
                         </div>
                       </div>

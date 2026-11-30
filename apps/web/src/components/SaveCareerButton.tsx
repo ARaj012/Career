@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import { Heart, BookmarkCheck } from 'lucide-react'
+import { planLimitMessage } from '@/lib/plans'
 
 interface SaveCareerButtonProps {
   careerId: string
@@ -73,8 +74,13 @@ export default function SaveCareerButton({ careerId }: SaveCareerButtonProps) {
           .from('user_saved_careers')
           .insert({ user_id: user.id, career_id: careerId })
         if (error) {
-          console.error('Error saving career:', error)
-          alert(`Failed to save career: ${error.message || 'Unknown error'}`)
+          const limit = planLimitMessage(error.message)
+          if (limit) {
+            if (window.confirm(`${limit}\n\nSee plans now?`)) window.location.href = '/pricing'
+          } else {
+            console.error('Error saving career:', error)
+            alert(`Failed to save career: ${error.message || 'Unknown error'}`)
+          }
           setToggling(false)
           return
         }

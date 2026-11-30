@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import Link from 'next/link'
 import { Calendar, Clock, Trash2, ArrowRight, TrendingUp } from 'lucide-react'
+import PlanLock, { usePlan } from '@/components/PlanLock'
 
 interface RecommendationSession {
   id: string
@@ -16,6 +17,7 @@ interface RecommendationSession {
 export default function RecommendationHistoryPage() {
   const [sessions, setSessions] = useState<RecommendationSession[]>([])
   const [loading, setLoading] = useState(true)
+  const plan = usePlan()
   const supabase = createClient()
 
   useEffect(() => {
@@ -80,7 +82,18 @@ export default function RecommendationHistoryPage() {
           </Link>
         </div>
 
-        {sessions.length === 0 ? (
+        {/* Past career matches are part of Premium and Pro (they are still saved on Free, so they appear after upgrading) */}
+        {!plan ? null : plan.features.recommendation_history !== true ? (
+          <PlanLock
+            plan={plan}
+            feature="recommendation_history"
+            needs="Premium"
+            title="Your past career matches are part of Premium"
+            description="Every career match you run is kept. Upgrade to look back at all of them and compare how your matches changed."
+          >
+            {null}
+          </PlanLock>
+        ) : sessions.length === 0 ? (
           <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center shadow-sm">
             <TrendingUp className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <h2 className="text-xl font-semibold text-gray-900 mb-2">No recommendation history yet</h2>

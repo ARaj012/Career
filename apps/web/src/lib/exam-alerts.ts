@@ -44,6 +44,26 @@ export interface DueAlert {
 /** Same defaults as user_exam_tracking_preferences, for students who never opened the settings */
 export const DEFAULT_COUNTDOWN = [60, 30, 15, 7, 3, 1, 0]
 
+/**
+ * What a student's plan allows (subscription_plans.features): which dates, how many days
+ * ahead, and by email or not. Without "choice" the plan's own settings apply and the
+ * student's per-exam preferences are ignored; with it (Pro) the student chooses.
+ */
+export interface PlanReminders {
+  events: AlertEvent[]
+  days: number[]
+  email: boolean
+  choice: boolean
+}
+
+export function planReminders(features: Record<string, unknown> | null | undefined): PlanReminders {
+  const f = features ?? {}
+  const all: AlertEvent[] = ['registration_start', 'registration_end', 'exam_date', 'result']
+  const events = Array.isArray(f.reminder_events) ? (f.reminder_events as string[]).filter((e): e is AlertEvent => (all as string[]).includes(e)) : ['exam_date' as AlertEvent]
+  const days = Array.isArray(f.reminder_days) ? (f.reminder_days as unknown[]).filter((d): d is number => typeof d === 'number') : [1]
+  return { events, days: days.length ? days : [1], email: f.reminder_email === true, choice: f.reminder_choice === true }
+}
+
 const EVENTS: { event: AlertEvent; field: keyof ScheduleIn; pref: keyof PrefIn }[] = [
   { event: 'registration_start', field: 'registration_start', pref: 'notify_registration_start' },
   { event: 'registration_end', field: 'registration_end', pref: 'notify_registration_end' },
@@ -65,16 +85,21 @@ export const todayIST = (now = new Date()) => new Date(now.getTime() + 5.5 * 360
  * within one of the student's countdown steps (60, 30, 15, 7, 3, 1 days, the day
  * itself). If the job missed a day, the step is still sent late, once.
  */
-export function dueAlerts(schedules: ScheduleIn[], pref: PrefIn | null, today: string, sent: Set<string>): DueAlert[] {
+export function dueAlerts(schedules: ScheduleIn[], pref: PrefIn | null, today: string, sent: Set<string>, plan?: PlanReminders): DueAlert[] {
   if (pref?.is_tracking_enabled === false) return []
-  const steps = pref?.countdown_reminders === false
-    ? [0]
-    : [...new Set([...(pref?.countdown_days?.length ? pref.countdown_days : DEFAULT_COUNTDOWN), 0])].sort((a, b) => a - b)
+  // Only Pro ("choice") uses the student's own reminder settings; other plans get their plan's fixed set
+  const own = !plan || plan.choice ? pref : null
+  const steps = plan && !plan.choice
+    ? [...new Set(plan.days)].sort((a, b) => a - b)
+    : own?.countdown_reminders === false
+      ? [0]
+      : [...new Set([...(own?.countdown_days?.length ? own.countdown_days : DEFAULT_COUNTDOWN), 0])].sort((a, b) => a - b)
   const out: DueAlert[] = []
   for (const s of schedules) {
     for (const { event, field, pref: flag } of EVENTS) {
       const date = s[field] as string | null
-      if (!date || pref?.[flag] === false) continue
+      if (!date || own?.[flag] === false) continue
+      if (plan && !plan.events.includes(event)) continue
       const daysLeft = dayDiff(today, date)
       if (daysLeft < 0) continue
       const threshold = steps.find((t) => t >= daysLeft)

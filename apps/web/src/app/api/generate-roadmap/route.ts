@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { createAdminSupabaseClient } from '@/lib/supabase-admin'
+import { getPlan } from '@/lib/plans'
 
 export async function POST(req: NextRequest) {
   try {
@@ -9,6 +11,12 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+    }
+
+    // Study roadmaps are part of Premium and Pro
+    const plan = await getPlan(createAdminSupabaseClient(), user.id)
+    if (plan.features.study_roadmap !== true) {
+      return NextResponse.json({ error: 'Study roadmaps are part of Premium. Upgrade to get a plan sized to your exam date.', code: 'plan_feature' }, { status: 403 })
     }
 
     // Days until the exam; about three months when the date isn't announced

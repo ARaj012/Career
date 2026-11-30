@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { planLimitMessage } from '@/lib/plans'
 
 export async function POST(req: NextRequest) {
   try {
@@ -73,6 +74,8 @@ export async function POST(req: NextRequest) {
       .single()
 
     if (error) {
+      const limit = planLimitMessage(error.message)
+      if (limit) return NextResponse.json({ error: limit, code: 'plan_limit' }, { status: 403 })
       console.error('❌ Error tracking exam:', error)
       return NextResponse.json({ error: 'Failed to track exam' }, { status: 500 })
     }
