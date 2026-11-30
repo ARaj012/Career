@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   LayoutDashboard, Briefcase, Building2, FileText, Bell, Users,
-  GraduationCap, LogOut, ArrowLeft, History, Settings, BookOpen, Map, DollarSign, Crown, RefreshCw, Menu, X,
+  LogOut, ArrowLeft, History, Settings, BookOpen, Map, DollarSign, Crown, RefreshCw, Menu, X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 
@@ -30,9 +31,10 @@ const LINKS = [
 
 function Brand() {
   return (
-    <div className="flex items-center gap-2">
-      <div className="w-8 h-8 bg-indigo-500 rounded-lg flex items-center justify-center">
-        <GraduationCap className="w-5 h-5 text-white" aria-hidden="true" />
+    <div className="flex items-center gap-2.5">
+      {/* The logo's own S and star, on a white tile so it shows on the dark sidebar */}
+      <div className="w-9 h-9 bg-white rounded-lg flex items-center justify-center shrink-0">
+        <Image src="/brand/snova-mark-512.png" alt="" width={28} height={28} aria-hidden="true" />
       </div>
       <div>
         <p className="font-semibold text-white leading-tight">Snova</p>
