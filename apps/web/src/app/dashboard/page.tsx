@@ -7,6 +7,7 @@ import {
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { BRAND_TAGLINE } from '@/lib/brand'
 import UpcomingExams from '@/components/UpcomingExams'
+import InstallAppCard from '@/components/InstallAppCard'
 
 const lakh = (n: number) => `₹${+(n / 100000).toFixed(1)}L`
 const salary = (min?: number | null, max?: number | null) =>
@@ -154,6 +155,8 @@ export default async function DashboardPage() {
             ))}
           </div>
         </div>
+
+        <InstallAppCard />
 
         {/* Your numbers */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-8">

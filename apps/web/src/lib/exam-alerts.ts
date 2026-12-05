@@ -8,7 +8,7 @@
  * is only logged, the same way payments fall back to mock mode.
  */
 
-export type AlertEvent = 'registration_start' | 'registration_end' | 'exam_date' | 'result'
+export type AlertEvent = 'registration_start' | 'registration_end' | 'admit_card' | 'exam_date' | 'answer_key' | 'result'
 
 export interface ScheduleIn {
   exam_id: string
@@ -18,6 +18,8 @@ export interface ScheduleIn {
   registration_end: string | null
   exam_date_start: string | null
   result_date: string | null
+  admit_card_date?: string | null
+  answer_key_date?: string | null
   data_status: string | null
 }
 
@@ -26,6 +28,8 @@ export interface PrefIn {
   notify_registration_end: boolean | null
   notify_exam_date: boolean | null
   notify_result: boolean | null
+  notify_admit_card?: boolean | null
+  notify_answer_key?: boolean | null
   countdown_reminders: boolean | null
   countdown_days: number[] | null
   is_tracking_enabled: boolean | null
@@ -58,7 +62,7 @@ export interface PlanReminders {
 
 export function planReminders(features: Record<string, unknown> | null | undefined): PlanReminders {
   const f = features ?? {}
-  const all: AlertEvent[] = ['registration_start', 'registration_end', 'exam_date', 'result']
+  const all: AlertEvent[] = ['registration_start', 'registration_end', 'admit_card', 'exam_date', 'answer_key', 'result']
   const events = Array.isArray(f.reminder_events) ? (f.reminder_events as string[]).filter((e): e is AlertEvent => (all as string[]).includes(e)) : ['exam_date' as AlertEvent]
   const days = Array.isArray(f.reminder_days) ? (f.reminder_days as unknown[]).filter((d): d is number => typeof d === 'number') : [1]
   return { events, days: days.length ? days : [1], email: f.reminder_email === true, choice: f.reminder_choice === true }
@@ -69,6 +73,8 @@ const EVENTS: { event: AlertEvent; field: keyof ScheduleIn; pref: keyof PrefIn }
   { event: 'registration_end', field: 'registration_end', pref: 'notify_registration_end' },
   { event: 'exam_date', field: 'exam_date_start', pref: 'notify_exam_date' },
   { event: 'result', field: 'result_date', pref: 'notify_result' },
+  { event: 'admit_card', field: 'admit_card_date', pref: 'notify_admit_card' },
+  { event: 'answer_key', field: 'answer_key_date', pref: 'notify_answer_key' },
 ]
 
 export const alertKey = (a: { examId: string; event: string; date: string; threshold: number }) =>
@@ -102,7 +108,8 @@ export function dueAlerts(schedules: ScheduleIn[], pref: PrefIn | null, today: s
       if (plan && !plan.events.includes(event)) continue
       const daysLeft = dayDiff(today, date)
       if (daysLeft < 0) continue
-      const threshold = steps.find((t) => t >= daysLeft)
+      // Admit cards and answer keys need no long countdown: the day before and the day itself
+      const threshold = (SHORT_NOTICE.includes(event) ? steps.filter((t) => t <= 1) : steps).find((t) => t >= daysLeft)
       if (threshold === undefined) continue
       const a = { examId: s.exam_id, event, date, daysLeft, threshold, tentative: s.data_status !== 'verified', session: s.session }
       if (sent.has(alertKey(a))) continue
@@ -111,6 +118,8 @@ export function dueAlerts(schedules: ScheduleIn[], pref: PrefIn | null, today: s
   }
   return out
 }
+
+const SHORT_NOTICE: AlertEvent[] = ['admit_card', 'answer_key']
 
 const LONG_DATE = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
@@ -127,6 +136,8 @@ export function alertLine(a: DueAlert): string {
     registration_end: 'Registration closes',
     exam_date: 'Exam',
     result: 'Result expected',
+    admit_card: 'Admit cards release',
+    answer_key: 'Answer key expected',
   }[a.event]
   const session = a.session && !/^default$/i.test(a.session) ? ` (${a.session})` : ''
   const tail = a.daysLeft === 0 ? '' : ` — ${LONG_DATE(a.date)}`
@@ -136,7 +147,7 @@ export function alertLine(a: DueAlert): string {
 
 /** Most urgent first: closing registrations, then by date */
 export function sortAlerts<T extends DueAlert>(alerts: T[]): T[] {
-  const weight: Record<AlertEvent, number> = { registration_end: 0, exam_date: 1, registration_start: 2, result: 3 }
+  const weight: Record<AlertEvent, number> = { registration_end: 0, admit_card: 1, exam_date: 2, answer_key: 3, registration_start: 4, result: 5 }
   return [...alerts].sort((a, b) => a.daysLeft - b.daysLeft || weight[a.event] - weight[b.event])
 }
 
@@ -180,6 +191,23 @@ export function renderDigest(opts: { name?: string | null; items: DigestItem[]; 
     </table>
   </td></tr></table></body></html>`
   return { subject, text, html }
+}
+
+/**
+ * One phone notification a day: a single reminder is shown as it is; several become
+ * "3 exam dates coming up" with the most urgent first. Tapping opens the exam, or My exams.
+ */
+export function pushDigest(items: DigestItem[], examPath: (examId: string) => string) {
+  const sorted = sortAlerts(items)
+  const short = (i: DigestItem) => alertLine(i).replace(/ — .*$/, '').replace(/ \(expected.*$/, '')
+  const unconfirmed = (i: DigestItem) => (i.tentative ? ' (date not yet confirmed)' : '')
+  if (sorted.length === 1) {
+    const [i] = sorted
+    return { title: i.examName, body: `${short(i)}${unconfirmed(i)}`, url: examPath(i.examId), tag: `exam-${i.examId}` }
+  }
+  const lines = sorted.slice(0, 4).map((i) => `${i.examName}: ${short(i).charAt(0).toLowerCase()}${short(i).slice(1)}${unconfirmed(i)}`)
+  if (sorted.length > 4) lines.push(`and ${sorted.length - 4} more`)
+  return { title: `${sorted.length} exam dates coming up`, body: lines.join('\n'), url: '/my-exams', tag: 'exam-digest' }
 }
 
 export type SendStatus = 'sent' | 'mock' | 'failed'

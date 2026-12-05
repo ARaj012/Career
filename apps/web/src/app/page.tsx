@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { BRAND_NAME } from "@/lib/brand";
+import { JsonLd, siteIdentity } from "@/lib/structured-data";
 import HeroSearch from "@/components/home/HeroSearch";
 
 // The numbers read the real counts; refresh them once an hour
@@ -72,7 +73,8 @@ const STEPS = [
   { icon: Target, title: "Own your future", desc: "Track your exams and scholarships, and get reminded before every deadline." },
 ];
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ account?: string }> }) {
+  const accountDeleted = (await searchParams).account === 'deleted'
   const db = await createServerSupabaseClient();
   const [counts, upcoming, { data: { user } }] = await Promise.all([siteCounts(db), upcomingDates(db), db.auth.getUser()]);
   const firstName = (user?.user_metadata?.full_name as string | undefined)?.split(" ")[0];
@@ -94,6 +96,12 @@ export default async function Home() {
 
   return (
     <div className="min-h-screen bg-white">
+      <JsonLd data={siteIdentity()} />
+      {accountDeleted && (
+        <p role="status" className="bg-emerald-50 border-b border-emerald-200 text-emerald-800 text-sm text-center px-4 py-3">
+          Your account and everything linked to it have been deleted.
+        </p>
+      )}
       {/* Hero */}
       <section className="bg-gradient-to-b from-indigo-50 via-indigo-50/60 to-white px-4 pt-16 sm:pt-20 md:pt-24 pb-12 sm:pb-16">
         <div className="max-w-4xl mx-auto text-center">

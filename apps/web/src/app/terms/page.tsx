@@ -71,7 +71,7 @@ const sections: LegalSection[] = [
     label: 'Paid plans',
     title: 'Paid plans',
     body: (
-      <p>Most of {BRAND_NAME} is free. The <Link href="/pricing">Pricing</Link> page shows optional paid plans. Right now payments run in test mode and no money is taken. Before real payments start, we will add billing and refund terms here, and the price and what you get will be shown before you pay.</p>
+      <p>Most of {BRAND_NAME} is free. The <Link href="/pricing">Pricing</Link> page shows optional paid plans. Plans are paid once for a month or a year and never renew on their own; the price and what you get are shown before you pay. How to cancel and when you get your money back are in the <Link href="/refund">Refund and Cancellation Policy</Link>. Right now payments run in test mode and no money is taken.</p>
     ),
   },
   {

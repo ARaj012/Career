@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Calendar, Clock, Target, Heart, Filter, Bell, CheckCircle, ChevronDown, AlertCircle } from 'lucide-react'
 import ExamStatusBadge from '@/components/ExamStatusBadge'
 import EmailAlertsToggle from '@/components/EmailAlertsToggle'
+import PhoneAlertsToggle from '@/components/PhoneAlertsToggle'
 import ExamCountdown from '@/components/ExamCountdown'
 import ExamCalendar from '@/components/ExamCalendar'
 import ExamRoadmap from '@/components/ExamRoadmap'
@@ -482,6 +483,7 @@ export default function MyExamsPage() {
                 </div>
               </div>
               <EmailAlertsToggle />
+              <PhoneAlertsToggle />
               <Link
                 href="/notifications"
                 className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white px-6 py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200"

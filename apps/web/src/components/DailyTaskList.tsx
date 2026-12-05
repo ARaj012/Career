@@ -1,16 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { CheckCircle, Circle, Plus, Target, BookOpen, Calendar } from 'lucide-react'
-
-interface DailyTask {
-  id: string
-  title: string
-  completed: boolean
-  category: 'study' | 'practice' | 'revision' | 'other'
-  priority: 'high' | 'medium' | 'low'
-  weightage?: number
-}
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { CheckCircle, Circle, Plus, Target, Trash2, Sparkles, Loader2, AlertCircle } from 'lucide-react'
+import { planToday, type PlanState, type Step, type StepKind, type SyllabusTopic } from '@/lib/study-plan'
 
 interface DailyTaskListProps {
   examId: string
@@ -18,273 +11,322 @@ interface DailyTaskListProps {
   daysRemaining: number | null
 }
 
+type Loaded = {
+  exam: { slug: string; name: string }
+  topics: SyllabusTopic[]
+  syllabusOfficial: boolean
+  hasPapers: boolean
+  today: string
+  state: PlanState
+}
+
+type Action =
+  | { action: 'toggle'; key: string }
+  | { action: 'custom-add'; title: string }
+  | { action: 'custom-toggle'; id: string }
+  | { action: 'custom-remove'; id: string }
+  | { action: 'subjects'; subjects: string[] | null }
+
+const KIND: Record<StepKind, { label: string; tone: string }> = {
+  learn: { label: 'Learn', tone: 'bg-blue-100 text-blue-800' },
+  practice: { label: 'Practise', tone: 'bg-green-100 text-green-800' },
+  review: { label: 'Revise', tone: 'bg-purple-100 text-purple-800' },
+  revise: { label: 'Revise', tone: 'bg-purple-100 text-purple-800' },
+  test: { label: 'Test', tone: 'bg-amber-100 text-amber-900' },
+  mock: { label: 'Mock test', tone: 'bg-amber-100 text-amber-900' },
+}
+
+/** The same change the server makes, so a tick shows at once */
+function apply(state: PlanState, a: Action, today: string): PlanState {
+  const next: PlanState = { subjects: state.subjects, done: { ...state.done }, custom: [...state.custom] }
+  if (a.action === 'toggle') {
+    if (next.done[a.key]) delete next.done[a.key]
+    else next.done[a.key] = today
+  } else if (a.action === 'custom-add') {
+    next.custom.push({ id: `tmp-${Date.now()}`, title: a.title, date: today, done: false })
+  } else if (a.action === 'custom-toggle') {
+    next.custom = next.custom.map((c) => (c.id === a.id ? { ...c, done: !c.done } : c))
+  } else if (a.action === 'custom-remove') {
+    next.custom = next.custom.filter((c) => c.id !== a.id)
+  } else {
+    next.subjects = a.subjects
+  }
+  return next
+}
+
+/**
+ * Daily study plan for one exam: today's share of the syllabus, worked through step by
+ * step. Ticked steps are saved; once today's target is done the next steps appear, and
+ * the next day continues from where the student stopped.
+ */
 export default function DailyTaskList({ examId, examTitle, daysRemaining }: DailyTaskListProps) {
-  const [tasks, setTasks] = useState<DailyTask[]>([])
-  const [showAddTask, setShowAddTask] = useState(false)
-  const [newTaskTitle, setNewTaskTitle] = useState('')
-  const [completedToday, setCompletedToday] = useState(0)
+  const [data, setData] = useState<Loaded | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [newTitle, setNewTitle] = useState('')
+  const [adding, setAdding] = useState(false)
 
-  // Generate tasks based on exam and time remaining
   useEffect(() => {
-    if (daysRemaining !== null && daysRemaining > 0) {
-      const generatedTasks = generateSyllabusBasedTasks(examTitle, daysRemaining)
-      setTasks(generatedTasks)
+    let cancelled = false
+    fetch(`/api/study-plan?examId=${encodeURIComponent(examId)}`)
+      .then(async (r) => {
+        const d = await r.json().catch(() => null)
+        if (cancelled) return
+        if (r.ok && d) setData(d as Loaded)
+        else setError(d?.error ?? 'Could not load your study plan.')
+      })
+      .catch(() => { if (!cancelled) setError('Could not reach the server. Check your connection and try again.') })
+    return () => { cancelled = true }
+  }, [examId])
+
+  const send = useCallback(async (a: Action) => {
+    if (!data) return
+    const before = data.state
+    setSaveError(null)
+    setData({ ...data, state: apply(before, a, data.today) })
+    try {
+      const res = await fetch('/api/study-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...a, examId }),
+      })
+      const d = await res.json().catch(() => null)
+      if (!res.ok || !d?.state) throw new Error(d?.error ?? 'Could not save. Please try again.')
+      setData((cur) => (cur ? { ...cur, state: d.state, today: d.today ?? cur.today } : cur))
+    } catch (err) {
+      setData((cur) => (cur ? { ...cur, state: before } : cur))
+      setSaveError((err as Error).message)
     }
-  }, [examTitle, daysRemaining])
+  }, [data, examId])
 
-  const generateSyllabusBasedTasks = (examName: string, days: number): DailyTask[] => {
-    const examLower = examName.toLowerCase()
-    const tasks: DailyTask[] = []
+  const plan = useMemo(
+    () => (data ? planToday(data.topics, data.state, data.today, daysRemaining) : null),
+    [data, daysRemaining],
+  )
+  const subjects = useMemo(() => (data ? [...new Set(data.topics.map((t) => t.subject))] : []), [data])
 
-    // Generate tasks based on exam type
-    if (examLower.includes('gate')) {
-      tasks.push(
-        { id: '1', title: 'Engineering Mathematics (15% weightage)', completed: false, category: 'study', priority: 'high', weightage: 15 },
-        { id: '2', title: 'General Aptitude (15% weightage)', completed: false, category: 'study', priority: 'high', weightage: 15 },
-        { id: '3', title: 'Core Subject Topics (70% weightage)', completed: false, category: 'study', priority: 'high', weightage: 70 },
-        { id: '4', title: 'Practice Previous Year Papers (Last 10 years)', completed: false, category: 'practice', priority: 'high', weightage: 20 },
-        { id: '5', title: 'Revise Formulas and Shortcuts', completed: false, category: 'revision', priority: 'medium', weightage: 5 }
-      )
-    } else if (examLower.includes('upsc') || examLower.includes('cse')) {
-      tasks.push(
-        { id: '1', title: 'Current Affairs (40% weightage)', completed: false, category: 'study', priority: 'high', weightage: 40 },
-        { id: '2', title: 'History & Polity (25% weightage)', completed: false, category: 'study', priority: 'high', weightage: 25 },
-        { id: '3', title: 'Geography & Environment (20% weightage)', completed: false, category: 'study', priority: 'medium', weightage: 20 },
-        { id: '4', title: 'Economy & Science (15% weightage)', completed: false, category: 'study', priority: 'medium', weightage: 15 },
-        { id: '5', title: 'CSAT Practice', completed: false, category: 'practice', priority: 'medium', weightage: 30 }
-      )
-    } else if (examLower.includes('cat')) {
-      tasks.push(
-        { id: '1', title: 'Quantitative Aptitude (34% weightage)', completed: false, category: 'study', priority: 'high', weightage: 34 },
-        { id: '2', title: 'Verbal Ability (34% weightage)', completed: false, category: 'study', priority: 'high', weightage: 34 },
-        { id: '3', title: 'Data Interpretation (16% weightage)', completed: false, category: 'practice', priority: 'medium', weightage: 16 },
-        { id: '4', title: 'Logical Reasoning (16% weightage)', completed: false, category: 'practice', priority: 'medium', weightage: 16 },
-        { id: '5', title: 'Reading Comprehension Practice', completed: false, category: 'practice', priority: 'medium', weightage: 24 }
-      )
-    } else if (examLower.includes('jee')) {
-      tasks.push(
-        { id: '1', title: 'Physics (33% weightage)', completed: false, category: 'study', priority: 'high', weightage: 33 },
-        { id: '2', title: 'Chemistry (33% weightage)', completed: false, category: 'study', priority: 'high', weightage: 33 },
-        { id: '3', title: 'Mathematics (34% weightage)', completed: false, category: 'study', priority: 'high', weightage: 34 },
-        { id: '4', title: 'Previous Year Questions', completed: false, category: 'practice', priority: 'high', weightage: 25 },
-        { id: '5', title: 'Formula Memorization', completed: false, category: 'revision', priority: 'low', weightage: 10 }
-      )
-    } else {
-      // Generic fallback
-      tasks.push(
-        { id: '1', title: 'Core Subjects (60% weightage)', completed: false, category: 'study', priority: 'high', weightage: 60 },
-        { id: '2', title: 'Previous Year Papers (20% weightage)', completed: false, category: 'practice', priority: 'high', weightage: 20 },
-        { id: '3', title: 'Practice Tests (15% weightage)', completed: false, category: 'practice', priority: 'medium', weightage: 15 },
-        { id: '4', title: 'Formula Revision (5% weightage)', completed: false, category: 'revision', priority: 'low', weightage: 5 }
-      )
-    }
-
-    // Adjust tasks based on time remaining
-    if (days < 30) {
-      // Emergency mode - focus on high weightage only
-      return tasks.filter(t => t.priority === 'high').slice(0, 3)
-    } else if (days < 90) {
-      // Medium-term - high and medium priority
-      return tasks.filter(t => t.priority === 'high' || t.priority === 'medium')
-    }
-
-    return tasks
+  if (error) {
+    return (
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 text-sm text-red-700 flex items-center gap-2" role="alert">
+        <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" /> {error}
+      </div>
+    )
+  }
+  if (!data || !plan) {
+    return (
+      <div className="bg-white rounded-2xl border border-gray-200 p-6 text-sm text-gray-600 flex items-center gap-2">
+        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Loading your study plan…
+      </div>
+    )
   }
 
-  const toggleTask = (taskId: string) => {
-    setTasks(tasks.map(task => 
-      task.id === taskId 
-        ? { ...task, completed: !task.completed } 
-        : task
-    ))
-    
-    if (!tasks.find(t => t.id === taskId)?.completed) {
-      setCompletedToday(prev => prev + 1)
-    } else {
-      setCompletedToday(prev => prev - 1)
-    }
-  }
+  const { state, today } = data
+  const hasSyllabus = data.topics.length > 0
+  const chosen = state.subjects
+  const doneCount = plan.doneToday.length
+  const goal = Math.max(plan.target, doneCount)
+  const targetMet = hasSyllabus && plan.todo.length === 0
+  // Own tasks: today's, plus unfinished ones from earlier days
+  const ownTasks = state.custom.filter((c) => c.date === today || !c.done)
+  const roundPct = plan.totalFirstRound ? Math.round((plan.doneFirstRound / plan.totalFirstRound) * 100) : 0
 
   const addTask = () => {
-    if (newTaskTitle.trim()) {
-      const newTask: DailyTask = {
-        id: Date.now().toString(),
-        title: newTaskTitle,
-        completed: false,
-        category: 'other',
-        priority: 'medium'
-      }
-      setTasks([...tasks, newTask])
-      setNewTaskTitle('')
-      setShowAddTask(false)
-    }
+    const title = newTitle.trim()
+    if (!title) return
+    void send({ action: 'custom-add', title })
+    setNewTitle('')
+    setAdding(false)
   }
 
-  const getCategoryIcon = (category: string) => {
-    switch (category) {
-      case 'study': return <BookOpen className="w-4 h-4" />
-      case 'practice': return <Target className="w-4 h-4" />
-      case 'revision': return <Calendar className="w-4 h-4" />
-      default: return <Circle className="w-4 h-4" />
-    }
+  const toggleSubject = (s: string) => {
+    const current = chosen ?? subjects
+    const next = current.includes(s) ? current.filter((x) => x !== s) : [...current, s]
+    // Leaving none selected means "all"
+    void send({ action: 'subjects', subjects: next.length === 0 || next.length === subjects.length ? null : next })
   }
 
-  const getCategoryColor = (category: string) => {
-    switch (category) {
-      case 'study': return 'bg-blue-100 text-blue-700'
-      case 'practice': return 'bg-green-100 text-green-800'
-      case 'revision': return 'bg-purple-100 text-purple-700'
-      default: return 'bg-gray-100 text-gray-700'
-    }
-  }
-
-  const progress = tasks.length > 0 ? (completedToday / tasks.length) * 100 : 0
+  const stepRow = (s: Step, done: boolean) => (
+    <li key={s.key} className={`flex items-start gap-3 p-3 rounded-xl border transition-colors ${done ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200 hover:border-indigo-300'}`}>
+      <button
+        onClick={() => void send({ action: 'toggle', key: s.key })}
+        role="checkbox"
+        aria-checked={done}
+        aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${s.title}`}
+        className="mt-0.5 shrink-0 text-gray-500 hover:text-indigo-700"
+      >
+        {done ? <CheckCircle className="w-6 h-6 text-green-700" aria-hidden="true" /> : <Circle className="w-6 h-6" aria-hidden="true" />}
+      </button>
+      <div className="flex-1 min-w-0">
+        <p className={`text-sm font-medium ${done ? 'text-gray-500 line-through' : 'text-gray-900'}`}>
+          <span className={`mr-2 text-xs font-semibold px-2 py-0.5 rounded-full align-middle ${KIND[s.kind].tone}`}>{KIND[s.kind].label}</span>
+          {s.title.replace(/^(Learn|Practise|Revise): /, '')}
+          {s.weightage ? <span className="ml-2 text-xs text-gray-600">({s.weightage}% weightage)</span> : null}
+        </p>
+        {s.detail && <p className="text-xs text-gray-600 mt-1">{s.detail}{s.round > 1 ? ` · round ${s.round}` : ''}</p>}
+      </div>
+    </li>
+  )
 
   return (
     <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-indigo-500 to-purple-600 p-4">
-        <div className="flex items-center justify-between">
+      {/* Header: today's progress */}
+      <div className="bg-gradient-to-r from-indigo-600 to-purple-700 p-4">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-              <Target className="w-5 h-5 text-white" />
+            <div className="p-2 bg-white/20 rounded-lg">
+              <Target className="w-5 h-5 text-white" aria-hidden="true" />
             </div>
             <div>
               <h3 className="text-lg font-bold text-white">Daily Study Plan</h3>
-              <p className="text-white/80 text-xs">Syllabus-based tasks with weightage priority</p>
+              <p className="text-white/90 text-xs">
+                {hasSyllabus
+                  ? `Today's target: ${plan.target} tasks${daysRemaining !== null && daysRemaining > 0 ? `, to cover the syllabus before the exam` : ''}`
+                  : 'Your own tasks for today'}
+              </p>
             </div>
           </div>
-          <div className="bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full">
-            <span className="text-white text-sm font-semibold">{completedToday}/{tasks.length}</span>
+          {hasSyllabus && (
+            <div className="bg-white/20 px-3 py-1 rounded-full">
+              <span className="text-white text-sm font-semibold tabular-nums">{doneCount}/{goal}</span>
+            </div>
+          )}
+        </div>
+        {hasSyllabus && (
+          <div className="mt-3 bg-white/20 rounded-full h-2" role="progressbar" aria-label="Today's tasks done" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={doneCount}>
+            <div className="bg-white h-2 rounded-full transition-all duration-300" style={{ width: `${goal ? Math.min(100, (doneCount / goal) * 100) : 0}%` }} />
           </div>
-        </div>
-        {/* Progress Bar */}
-        <div className="mt-3 bg-white/20 backdrop-blur-sm rounded-full h-2">
-          <div 
-            className="bg-white h-2 rounded-full transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
+        )}
       </div>
 
-      {/* Syllabus Info */}
-      <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-gray-100">
-        <div className="flex items-start gap-2">
-          <div className="p-1 bg-blue-600 rounded-lg">
-            <Target className="w-3 h-3 text-white" />
-          </div>
-          <div>
-            <p className="text-xs text-blue-900 font-semibold mb-1">AI Syllabus Analysis</p>
-            <p className="text-xs text-blue-700">
-              Tasks prioritized by topic weightage from last 10 years exam patterns
-            </p>
+      {hasSyllabus && (
+        <div className="px-4 py-3 bg-indigo-50 border-b border-gray-100 text-xs text-indigo-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Syllabus first round: <strong>{plan.doneFirstRound} of {plan.totalFirstRound}</strong> steps done ({roundPct}%)
+          </span>
+          {data.hasPapers && (
+            <Link href={`/exams/${data.exam.slug}#papers`} className="font-medium text-indigo-700 hover:text-indigo-900 underline">
+              Previous year papers
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* Which subjects the student is preparing */}
+      {subjects.length > 1 && (
+        <div className="px-4 pt-4">
+          <p className="text-xs font-semibold text-gray-700 mb-2">Your subjects <span className="font-normal text-gray-500">(tap to leave one out)</span></p>
+          <div className="flex flex-wrap gap-2">
+            {subjects.map((s) => {
+              const on = !chosen || chosen.includes(s)
+              return (
+                <button
+                  key={s}
+                  onClick={() => toggleSubject(s)}
+                  aria-pressed={on}
+                  className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-300 text-gray-600 hover:border-indigo-400'}`}
+                >
+                  {s}
+                </button>
+              )
+            })}
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Tasks */}
-      <div className="p-4 space-y-2">
-        {tasks.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <p className="text-sm">No tasks for today</p>
-            <button
-              onClick={() => setShowAddTask(true)}
-              className="mt-2 text-indigo-600 font-semibold text-sm hover:text-indigo-700"
-            >
-              Add your first task
-            </button>
-          </div>
+      <div className="p-4 space-y-4">
+        {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
+
+        {!hasSyllabus ? (
+          <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-xl p-3">
+            We don&apos;t have the {examTitle} syllabus yet, so we can&apos;t plan topics for you. Add your own tasks below and tick them off as you go.
+          </p>
         ) : (
-          tasks.map((task) => (
-            <div
-              key={task.id}
-              className="flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 bg-gray-50 border-gray-200 hover:border-indigo-300"
-            >
-              <button
-                onClick={() => toggleTask(task.id)}
-                className="flex-shrink-0 transition-all duration-200 text-gray-500 hover:text-indigo-600"
-              >
-                {task.completed ? (
-                  <CheckCircle className="w-6 h-6 text-green-700" />
-                ) : (
-                  <Circle className="w-6 h-6" />
-                )}
-              </button>
-              
-              <div className="flex-1">
-                <p className="text-sm font-medium text-gray-900">
-                  {task.title}
-                  {task.weightage && (
-                    <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
-                      {task.weightage}%
-                    </span>
-                  )}
+          <>
+            <ul className="space-y-2" aria-label="Today's tasks">
+              {plan.doneToday.map((s) => stepRow(s, true))}
+              {plan.todo.map((s) => stepRow(s, false))}
+            </ul>
+
+            {targetMet && (
+              <div className="rounded-xl border border-green-200 bg-green-50 p-3" aria-live="polite">
+                <p className="text-sm font-semibold text-green-900 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4" aria-hidden="true" /> Today&apos;s target is done. Great work!
                 </p>
+                <p className="text-xs text-green-800 mt-1">Have more time? Keep going with the next tasks. Tomorrow&apos;s list starts after them.</p>
+                {plan.ahead.length > 0 && <ul className="space-y-2 mt-3" aria-label="Next tasks">{plan.ahead.map((s) => stepRow(s, false))}</ul>}
               </div>
-
-              <div className="flex items-center gap-2 px-2 py-1 rounded-lg bg-blue-100 text-blue-700">
-                <BookOpen className="w-4 h-4" />
-              </div>
-            </div>
-          ))
+            )}
+          </>
         )}
 
-        {/* Add Task Button */}
-        {showAddTask ? (
-          <div className="mt-4 p-3 bg-indigo-50 rounded-xl border border-indigo-200">
-            <input
-              type="text"
-              value={newTaskTitle}
-              onChange={(e) => setNewTaskTitle(e.target.value)}
-              placeholder="Enter task title..."
-              className="w-full px-3 py-2 rounded-lg border border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
-              onKeyPress={(e) => e.key === 'Enter' && addTask()}
-            />
-            <div className="flex gap-2 mt-2">
-              <button
-                onClick={addTask}
-                className="flex-1 bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition"
-              >
-                Add Task
-              </button>
-              <button
-                onClick={() => setShowAddTask(false)}
-                className="px-3 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-200 transition"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowAddTask(true)}
-            className="mt-4 w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white px-4 py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200"
-          >
-            <Plus className="w-4 h-4" />
-            Add Custom Task
-          </button>
-        )}
-      </div>
+        {/* The student's own tasks */}
+        <div>
+          {ownTasks.length > 0 && (
+            <>
+              <p className="text-xs font-semibold text-gray-700 mb-2">Your own tasks</p>
+              <ul className="space-y-2 mb-3">
+                {ownTasks.map((c) => (
+                  <li key={c.id} className="flex items-center gap-3 p-3 rounded-xl border bg-white border-gray-200">
+                    <button
+                      onClick={() => void send({ action: 'custom-toggle', id: c.id })}
+                      role="checkbox"
+                      aria-checked={c.done}
+                      aria-label={`${c.done ? 'Mark not done' : 'Mark done'}: ${c.title}`}
+                      className="shrink-0 text-gray-500 hover:text-indigo-700"
+                    >
+                      {c.done ? <CheckCircle className="w-6 h-6 text-green-700" aria-hidden="true" /> : <Circle className="w-6 h-6" aria-hidden="true" />}
+                    </button>
+                    <p className={`flex-1 text-sm ${c.done ? 'text-gray-500 line-through' : 'text-gray-900'}`}>
+                      {c.title}
+                      {c.date !== today && <span className="ml-2 text-xs text-amber-800">from an earlier day</span>}
+                    </p>
+                    <button onClick={() => void send({ action: 'custom-remove', id: c.id })} aria-label={`Remove: ${c.title}`} className="p-1 text-gray-500 hover:text-red-700">
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
 
-      {/* Tips */}
-      <div className="p-4 bg-gradient-to-r from-blue-50 to-cyan-50 border-t border-gray-100">
-        <div className="flex items-start gap-2">
-          <div className="p-1 bg-blue-500 rounded-lg">
-            <Target className="w-3 h-3 text-white" />
-          </div>
-          <div>
-            <p className="text-xs text-blue-900 font-semibold mb-1">Pro Tip</p>
-            <p className="text-xs text-blue-700">
-              {daysRemaining && daysRemaining >= 90 
-                ? "Focus on building strong foundations first, then move to practice."
-                : daysRemaining && daysRemaining >= 30
-                  ? "Prioritize high-weightage topics and consistent practice."
-                  : "Focus on maximum practice and quick revision of key concepts."
-              }
-            </p>
-          </div>
+          {adding ? (
+            <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-200">
+              <label htmlFor={`new-task-${examId}`} className="sr-only">Task</label>
+              <input
+                id={`new-task-${examId}`}
+                type="text"
+                value={newTitle}
+                maxLength={200}
+                onChange={(e) => setNewTitle(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addTask()}
+                placeholder="e.g. Solve 20 questions on Rotational Motion"
+                className="w-full px-3 py-2 rounded-lg border border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                autoFocus
+              />
+              <div className="flex gap-2 mt-2">
+                <button onClick={addTask} className="flex-1 bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700">Add task</button>
+                <button onClick={() => { setAdding(false); setNewTitle('') }} className="px-3 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-200">Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => setAdding(true)}
+              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-4 py-3 rounded-xl font-semibold hover:shadow-lg transition-shadow"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" /> Add your own task
+            </button>
+          )}
         </div>
       </div>
+
+      {hasSyllabus && (
+        <div className="px-4 py-3 bg-gray-50 border-t border-gray-100 text-xs text-gray-600">
+          {data.syllabusOfficial
+            ? 'Topics come from the official syllabus.'
+            : 'Topics come from our syllabus list, which is not yet fully checked against the official syllabus.'}{' '}
+          <Link href={`/exams/${data.exam.slug}`} className="text-indigo-700 hover:text-indigo-900 underline">See the exam page</Link>
+        </div>
+      )}
     </div>
   )
 }

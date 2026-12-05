@@ -31,11 +31,40 @@ if (!groqApiKey) {
 }
 const groq = new Groq({ apiKey: groqApiKey })
 
-// openai/gpt-oss-120b is Groq's current recommended free-tier model for
-// tool use and general reasoning (llama-3.3-70b-versatile was deprecated
-// and shut down August 16, 2026). If you hit rate limits under heavy
-// testing, drop to 'openai/gpt-oss-20b' for higher request/day headroom.
-const MODEL = 'openai/gpt-oss-120b'
+// Groq free models that can use tools, best first. Each has its own daily limit, and the
+// daily data automation also uses gpt-oss-120b, so when one model's limit is used up the
+// chat moves on to the next instead of stopping for everyone. All Groq, no other provider.
+const CHAT_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']
+
+// Models that ran out for the day (or are unavailable) in this server instance, with when
+const exhaustedModels = new Map<string, number>()
+function chatModels(): string[] {
+  for (const [m, at] of exhaustedModels) if (Date.now() - at > 6 * 3600_000) exhaustedModels.delete(m)
+  const open = CHAT_MODELS.filter((m) => !exhaustedModels.has(m))
+  return open.length ? open : CHAT_MODELS // all marked: try them again rather than refuse
+}
+
+/** One chat completion, moving to the next model on a daily limit, rate limit or missing model */
+async function complete(messages: any[]) {
+  let lastError: unknown
+  for (const model of chatModels()) {
+    try {
+      return await groq.chat.completions.create({ model, messages, tools: GROQ_TOOLS as any, tool_choice: 'auto' })
+    } catch (err: any) {
+      lastError = err
+      const status = err?.status ?? 0
+      if (status === 429 || status === 404 || status === 503 || (status === 400 && /model/i.test(err?.message ?? ''))) {
+        // A short per-minute limit clears on its own; a daily limit or missing model won't today
+        const retryAfter = Number(err?.headers?.['retry-after'] ?? 0)
+        if (status !== 429 || retryAfter > 120 || /per day|TPD|RPD/i.test(err?.message ?? '')) exhaustedModels.set(model, Date.now())
+        console.warn(`Chat model ${model} unavailable (${status}); trying the next one`)
+        continue
+      }
+      throw err
+    }
+  }
+  throw lastError
+}
 
 const SYSTEM_PROMPT = `You are the Snova Assistant, a friendly guide for Indian students exploring colleges, entrance exams, and careers.
 
@@ -153,12 +182,7 @@ export async function POST(req: NextRequest) {
     // final text answer.
     let finalText: string | null = null
     for (let round = 0; round < 6; round++) {
-      const response = await groq.chat.completions.create({
-        model: MODEL,
-        messages: groqMessages,
-        tools: GROQ_TOOLS as any,
-        tool_choice: 'auto',
-      })
+      const response = await complete(groqMessages)
 
       const message = response.choices[0].message
 

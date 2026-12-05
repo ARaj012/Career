@@ -1,0 +1,49 @@
+name: Database Backup
+
+# Supabase's free plan keeps no backups. Every Sunday this saves an encrypted copy of
+# every table, kept here for 30 days (Actions → a "Database Backup" run → Artifacts).
+# The repository is public, so the file is encrypted with the BACKUP_PASSPHRASE secret;
+# without that secret the job stops and nothing is saved.
+# To read a backup: download it, unzip, then in apps/web run
+#   npx tsx scripts/backup.ts --decrypt=<file>.json.gz.enc   (with BACKUP_PASSPHRASE set)
+
+on:
+  schedule:
+    # Sunday 04:30 IST, before the weekly data automation
+    - cron: '0 23 * * 6'
+  workflow_dispatch:
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Back up the database (encrypted)
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.CAREER_GUIDANCE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: npx tsx scripts/backup.ts
+
+      - name: Keep the encrypted file for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_number }}
+          path: apps/web/backups/*.json.gz.enc
+          retention-days: 30
+          if-no-files-found: error

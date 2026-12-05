@@ -12,29 +12,33 @@ import { buildContext, gatherPages, isOfficialUrl, locateQuote, saveCache } from
 import { submitProposal, type Change, type ProposalOutcome } from './proposals'
 import { hostOf, type LinkFocus } from './http'
 
-const FIELDS = ['registration_start', 'registration_end', 'exam_date_start', 'exam_date_end', 'result_date'] as const
+const FIELDS = ['registration_start', 'registration_end', 'admit_card_date', 'exam_date_start', 'exam_date_end', 'answer_key_date', 'result_date'] as const
 type Field = (typeof FIELDS)[number]
 
 const Fact = z.object({ value: z.string().nullish(), quote: z.string().nullish() }).nullish()
+const Cycle = z.object({
+  year: z.coerce.number().int(),
+  session: z.string().nullish(),
+  tentative: z.boolean().nullish(),
+  registration_start: Fact,
+  registration_end: Fact,
+  exam_date_start: Fact,
+  exam_date_end: Fact,
+  admit_card_date: Fact,
+  answer_key_date: Fact,
+  result_date: Fact,
+})
+
+// The model sometimes slips a stray string into the list; keep the real cycles, drop the rest
 const Output = z.object({
   cycles: z
-    .array(
-      z.object({
-        year: z.coerce.number().int(),
-        session: z.string().nullish(),
-        tentative: z.boolean().nullish(),
-        registration_start: Fact,
-        registration_end: Fact,
-        exam_date_start: Fact,
-        exam_date_end: Fact,
-        result_date: Fact,
-      })
-    )
-    .default([]),
+    .array(z.unknown())
+    .default([])
+    .transform((list) => list.flatMap((c) => { const r = Cycle.safeParse(c); return r.success ? [r.data] : [] })),
 })
 
 const KEYWORDS =
-  /(registration|application|apply|last date|closing|commence|examination date|exam date|result|declar|schedule|session|phase|important dates|admit card|notification)/i
+  /(registration|application|apply|last date|closing|commence|examination date|exam date|result|declar|schedule|session|phase|important dates|admit card|hall ticket|answer key|notification)/i
 
 export type ExamRow = {
   id: string
@@ -120,8 +124,10 @@ If the exam is held more than once a year (e.g. JEE Main Session 1 and Session 2
 registration_start / registration_end = the window to APPLY FOR THE EXAM ITSELF. Never use counselling, choice-filling, seat allotment, admission, document-upload or correction windows, which happen after the exam.
 registration_end = the regular last date to apply WITHOUT late fee. Only if the body officially EXTENDED that deadline, use the extended date. Ignore late-fee and correction windows.
 exam_date_start / exam_date_end = first and last day of the written exam (same value if one day). For multi-stage exams use the first stage (e.g. Prelims).
+admit_card_date = the day admit cards / hall tickets become available to download for that sitting (the first day, if a range is given).
+answer_key_date = the day the provisional (or, if only that is given, final) answer key is released. Ignore the challenge / objection window.
 Set "tentative": true if the text calls the dates tentative/expected.
-JSON shape: {"cycles":[{"year":2027,"session":null,"tentative":false,"registration_start":{"value":"YYYY-MM-DD","quote":"..."},"registration_end":{...},"exam_date_start":{...},"exam_date_end":{...},"result_date":{...}}]}
+JSON shape: {"cycles":[{"year":2027,"session":null,"tentative":false,"registration_start":{"value":"YYYY-MM-DD","quote":"..."},"registration_end":{...},"exam_date_start":{...},"exam_date_end":{...},"admit_card_date":{...},"answer_key_date":{...},"result_date":{...}}]}
 Use null for any field the text does not state.`
 
   const ai = await extractJson(task, buildContext(gathered.pages, KEYWORDS), Output)
@@ -131,7 +137,7 @@ Use null for any field the text does not state.`
 
   const { data: existingRows } = await db
     .from('exam_schedules')
-    .select('id, year, session, registration_start, registration_end, exam_date_start, exam_date_end, result_date, data_status')
+    .select('id, year, session, registration_start, registration_end, admit_card_date, exam_date_start, exam_date_end, answer_key_date, result_date, data_status')
     .eq('exam_id', exam.id)
   const rows = (existingRows ?? []) as ScheduleRow[]
   const normCache = new Map<string, string>()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alertKey, alertLine, dueAlerts, planReminders, renderDigest, todayIST, type ScheduleIn } from './exam-alerts'
+import { alertKey, alertLine, dueAlerts, planReminders, pushDigest, renderDigest, todayIST, type ScheduleIn } from './exam-alerts'
 
 const sched = (over: Partial<ScheduleIn> = {}): ScheduleIn => ({
   exam_id: 'e1', year: 2027, session: 'Default', registration_start: null, registration_end: '2026-11-24',
@@ -77,6 +77,22 @@ describe('reminders by plan', () => {
     }
     expect(dueAlerts([all], turnedOff, '2027-01-20', new Set(), free).map((a) => a.event)).toEqual(['exam_date'])
   })
+
+  it('Pro: admit card and answer key, only the day before and on the day', () => {
+    const pro6 = planReminders({ reminder_events: ['registration_start', 'registration_end', 'admit_card', 'exam_date', 'answer_key', 'result'], reminder_days: [60, 30, 15, 7, 3, 1, 0], reminder_email: true, reminder_choice: true })
+    const withKeys = sched({ admit_card_date: '2027-01-10', answer_key_date: '2027-01-28' })
+    const ev = (plan: ReturnType<typeof planReminders>, today: string) => dueAlerts([withKeys], null, today, new Set(), plan).filter((a) => a.event === 'admit_card' || a.event === 'answer_key').map((a) => `${a.event}@${a.threshold}`)
+    expect(ev(pro6, '2027-01-03')).toEqual([]) // admit card in 7 days: no long countdown
+    expect(ev(pro6, '2027-01-09')).toEqual(['admit_card@1'])
+    expect(ev(pro6, '2027-01-10')).toEqual(['admit_card@0'])
+    expect(ev(pro6, '2027-01-28')).toEqual(['answer_key@0'])
+    expect(ev(premium, '2027-01-09')).toEqual([]) // not on Premium
+    const a = dueAlerts([withKeys], null, '2027-01-09', new Set(), pro6).find((x) => x.event === 'admit_card')!
+    expect(alertLine(a)).toBe('Admit cards release tomorrow — 10 January 2027')
+    // A student who turned admit card reminders off for this exam
+    const off = { notify_registration_start: true, notify_registration_end: true, notify_exam_date: true, notify_result: true, notify_admit_card: false, notify_answer_key: true, countdown_reminders: true, countdown_days: [1], is_tracking_enabled: true }
+    expect(dueAlerts([withKeys], off, '2027-01-09', new Set(), pro6).map((x) => x.event)).not.toContain('admit_card')
+  })
 })
 
 describe('messages', () => {
@@ -96,6 +112,21 @@ describe('messages', () => {
     expect(d.html).toContain('JEE &lt;Main&gt;')
     expect(d.html).toContain('alerts/unsubscribe?token=t')
     expect(d.text).toContain('Hi Asha,')
+  })
+
+  it('builds one phone notification: a single reminder as it is, several as a list', () => {
+    const [a] = dueAlerts([sched()], null, '2026-11-21', new Set())
+    const path = (id: string) => `/exams/${id}`
+    const one = pushDigest([{ ...a, examName: 'JEE Main', examUrl: '' }], path)
+    expect(one).toEqual({ title: 'JEE Main', body: 'Registration closes in 3 days', url: `/exams/${a.examId}`, tag: `exam-${a.examId}` })
+
+    const many = pushDigest([
+      { ...a, examName: 'JEE Main', examUrl: '' },
+      { ...a, examId: 'e2', event: 'exam_date', daysLeft: 1, tentative: true, examName: 'NEET', examUrl: '' },
+    ], path)
+    expect(many.title).toBe('2 exam dates coming up')
+    expect(many.body).toBe('NEET: exam is tomorrow (date not yet confirmed)\nJEE Main: registration closes in 3 days')
+    expect(many.url).toBe('/my-exams')
   })
 
   it('uses the Indian date', () => {

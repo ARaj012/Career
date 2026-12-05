@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { Check, X, Sparkles, Crown, Zap, Star, ArrowRight, Loader2 } from 'lucide-react'
 import Link from 'next/link'
-import { PLAN_ROWS } from '@/lib/plan-display'
+import { PLAN_ROWS, PRICING_FAQS } from '@/lib/plan-display'
 import type { PlanFeatures } from '@/lib/plans'
 
 interface Plan {
@@ -68,7 +68,7 @@ export default function PricingPage() {
             price_monthly: 899,
             price_yearly: 7788,
             currency: 'INR',
-            features: { ai_chat_messages: 'unlimited', ai_chat_period: 'day', ai_advice: 'unlimited', ai_advice_period: 'month', saved_items: 'unlimited', tracked_exams: 'unlimited', reminder_events: ['registration_start', 'registration_end', 'exam_date', 'result'], reminder_days: [60, 30, 15, 7, 3, 1, 0], reminder_email: true, reminder_choice: true, study_roadmap: true, daily_planner: true, recommendation_history: true, priority_support: true },
+            features: { ai_chat_messages: 'unlimited', ai_chat_period: 'day', ai_advice: 'unlimited', ai_advice_period: 'month', saved_items: 'unlimited', tracked_exams: 'unlimited', reminder_events: ['registration_start', 'registration_end', 'admit_card', 'exam_date', 'answer_key', 'result'], reminder_days: [60, 30, 15, 7, 3, 1, 0], reminder_email: true, reminder_choice: true, study_roadmap: true, daily_planner: true, recommendation_history: true, priority_support: true },
             display_order: 3,
           },
         ])
@@ -471,24 +471,7 @@ export default function PricingPage() {
         <div className="mt-16">
           <h2 className="text-2xl font-bold text-gray-900 mb-6 text-center">Frequently Asked Questions</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {[
-              {
-                q: "Can I change my plan later?",
-                a: "Yes. You can upgrade at any time, and the new plan starts straight away for a full month or year from that day. To move to a lower plan, cancel on the Subscription page: you keep your current plan until the end of the period you paid for, then you can choose another."
-              },
-              {
-                q: "How do I pay?",
-                a: "Payments go through Razorpay: cards, UPI and net banking. While Snova is being tested, payments run in test mode and no money is taken."
-              },
-              {
-                q: "Is there a free trial?",
-                a: "The Free plan is free for as long as you like, so you can try Snova before paying. Paid plans don't have a separate trial. Refund terms will be published before real payments start."
-              },
-              {
-                q: "Can I cancel my subscription?",
-                a: "Yes, any time, on the Subscription page. You keep your plan until the end of the period you paid for, then your account moves to Free. Nothing you saved is deleted."
-              }
-            ].map((faq, i) => (
+            {PRICING_FAQS.map((faq, i) => (
               <div key={i} className="bg-white rounded-xl border border-gray-200 p-6">
                 <h3 className="font-semibold text-gray-900 mb-2">{faq.q}</h3>
                 <p className="text-sm text-gray-600">{faq.a}</p>

@@ -10,6 +10,7 @@ import EstimateNote from '@/components/EstimateNote'
 import PreviousPapers, { type PaperRow } from '@/components/exams/PreviousPapers'
 import RelatedScholarships, { RELATED_SCHOLARSHIP_COLUMNS, toRelated } from '@/components/scholarships/RelatedScholarships'
 import { getEstimates } from '@/lib/estimates'
+import { JsonLd, examEvents } from '@/lib/structured-data'
 import { ExamQualifyingCutoffs, ExamCollegeCutoffs, BRANCHES, RANK_CATEGORIES } from '@/components/exams/ExamCutoffs'
 
 const STRATEGY_STEPS = [
@@ -41,7 +42,7 @@ const STRATEGY_STEPS = [
 ]
 
 const SCHEDULE_FIELDS =
-  'year, session, registration_start, registration_end, exam_date_start, exam_date_end, result_date, data_status, source_url, verified_at, total_applicants, total_selected'
+  'year, session, registration_start, registration_end, admit_card_date, exam_date_start, exam_date_end, answer_key_date, result_date, data_status, source_url, verified_at, total_applicants, total_selected'
 
 // "On this page" links in page order; sections an exam has no data for are left out by the bar
 const EXAM_SECTIONS: NavSection[] = [
@@ -275,6 +276,7 @@ export default async function ExamDetailPage({
 
   return (
     <div className="min-h-screen bg-gray-50">
+      <JsonLd data={examEvents(exam as any, schedules)} />
       <div className="bg-gradient-to-br from-indigo-600 via-indigo-700 to-purple-800 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
           <Link href="/exams" className="text-indigo-200 hover:text-white text-sm inline-flex items-center gap-1 mb-4">

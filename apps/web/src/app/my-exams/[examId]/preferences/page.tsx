@@ -224,7 +224,9 @@ export default function ExamPreferencesPage({ params }: { params: Promise<{ exam
               {[
                 { key: 'notifyRegistrationStart', label: 'Registration Opening', icon: Calendar },
                 { key: 'notifyRegistrationEnd', label: 'Registration Closing', icon: Calendar },
+                { key: 'notifyAdmitCard', label: 'Admit Card Release', icon: Calendar },
                 { key: 'notifyExamDate', label: 'Exam Date', icon: Clock },
+                { key: 'notifyAnswerKey', label: 'Answer Key Release', icon: Calendar },
                 { key: 'notifyResult', label: 'Result Declaration', icon: Calendar },
               ].map((item) => (
                 <div key={item.key} className="flex items-center justify-between">

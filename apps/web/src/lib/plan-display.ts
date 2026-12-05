@@ -13,16 +13,18 @@ const upTo = (v: unknown) => (typeof v === 'number' ? `Up to ${v}` : 'Unlimited'
 const EVENT_SHORT: Record<string, string> = {
   registration_start: 'registration opening',
   registration_end: 'registration closing',
+  admit_card: 'admit card',
   exam_date: 'exam day',
+  answer_key: 'answer key',
   result: 'result',
 }
 
 function reminders(f: PlanFeatures): string {
   const events = f.reminder_events ?? []
-  const what = events.length >= 4 ? 'All exam dates' : events.map((e) => EVENT_SHORT[e] ?? e).join(' + ')
+  const what = events.length >= 4 ? (events.includes('admit_card') ? 'All exam dates, incl. admit card and answer key' : 'All exam dates') : events.map((e) => EVENT_SHORT[e] ?? e).join(' + ')
   const days = [...(f.reminder_days ?? [])].sort((a, b) => b - a)
   const when = days.length >= 5 ? 'full countdown (60 days to the day)' : `${days.map((d) => (d === 0 ? 'on the day' : `${d}`)).join(' and ')} day${days.length === 1 && days[0] === 1 ? '' : 's'} before`
-  const how = f.reminder_email ? 'email + in-app' : 'in-app'
+  const how = f.reminder_email ? 'email, phone + in-app' : 'phone + in-app'
   return `${what.charAt(0).toUpperCase()}${what.slice(1)}, ${when}, ${how}`
 }
 
@@ -42,4 +44,24 @@ export const PLAN_ROWS: PlanRow[] = [
   { label: 'Daily study planner', value: (f) => f.daily_planner === true },
   { label: 'Past career matches', value: (f) => f.recommendation_history === true },
   { label: 'Priority email support', value: (f) => f.priority_support === true },
+]
+
+/** Questions on the Pricing page; also sent to Google as FAQ structured data (see app/pricing/layout.tsx) */
+export const PRICING_FAQS = [
+  {
+    q: "Can I change my plan later?",
+    a: "Yes. You can upgrade at any time, and the new plan starts straight away for a full month or year from that day. To move to a lower plan, cancel on the Subscription page: you keep your current plan until the end of the period you paid for, then you can choose another."
+  },
+  {
+    q: "How do I pay?",
+    a: "Payments go through Razorpay: cards, UPI and net banking. While Snova is being tested, payments run in test mode and no money is taken."
+  },
+  {
+    q: "Is there a free trial?",
+    a: "The Free plan is free for as long as you like, so you can try Snova before paying. Paid plans don't have a separate trial, but if you change your mind within 7 days of paying, you get a full refund (see the Refund policy)."
+  },
+  {
+    q: "Can I cancel my subscription?",
+    a: "Yes, any time, on the Subscription page. You keep your plan until the end of the period you paid for, then your account moves to Free. Nothing you saved is deleted."
+  }
 ]

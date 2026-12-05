@@ -9,6 +9,8 @@ export type ScheduleDates = {
   registration_end?: string | null
   exam_date_start?: string | null
   exam_date_end?: string | null
+  admit_card_date?: string | null
+  answer_key_date?: string | null
   result_date?: string | null
 }
 
@@ -29,6 +31,7 @@ export function validateSchedule(year: number, s: ScheduleDates, today = new Dat
 
   const rs = t(s.registration_start), re = t(s.registration_end)
   const es = t(s.exam_date_start), ee = t(s.exam_date_end), rd = t(s.result_date)
+  const ac = t(s.admit_card_date), ak = t(s.answer_key_date)
 
   if (rs && re && rs > re) issues.push('registration starts after it ends')
   if (re && es && re > es) issues.push('registration ends after the exam starts')
@@ -36,6 +39,12 @@ export function validateSchedule(year: number, s: ScheduleDates, today = new Dat
   if (es && ee && es > ee) issues.push('exam ends before it starts')
   if (rd && (ee ?? es) && rd < (ee ?? es)!) issues.push('result is before the exam')
   if (rd && es && rd - es > 400 * DAY) issues.push('result more than 13 months after exam')
+  if (ac && es && ac > es) issues.push('admit card comes after the exam starts')
+  if (ac && es && es - ac > 60 * DAY) issues.push('admit card more than 2 months before the exam')
+  if (ac && re && ac < re - 7 * DAY) issues.push('admit card before registration closes')
+  if (ak && es && ak < es) issues.push('answer key is before the exam')
+  if (ak && rd && ak > rd) issues.push('answer key is after the result')
+  if (ak && es && ak - es > 120 * DAY) issues.push('answer key more than 4 months after the exam')
 
   // The cycle "year" is the year the exam is written in.
   if (s.exam_date_start) {

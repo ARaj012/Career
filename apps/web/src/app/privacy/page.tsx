@@ -21,6 +21,7 @@ const sections: LegalSection[] = [
           <li><strong>From Google, when you sign in:</strong> your name, email address and profile photo. We never see your Google password.</li>
           <li><strong>Your profile, if you fill it in:</strong> class, stream, board, subjects and marks, your state, the exams you are aiming for, career goals and preferences, and budget range.</li>
           <li><strong>What you do with your account:</strong> careers, colleges and exams you save or track, your past career matches, your notifications and email reminder setting.</li>
+          <li><strong>Phone notifications, if you turn them on:</strong> an address your browser gives us for that phone or computer, so reminders can reach it. Turning them off deletes it.</li>
           <li><strong>College reviews you write:</strong> the rating and text, shown publicly with your name.</li>
           <li><strong>Payments:</strong> if paid plans are switched on, the plan, amount and payment reference. Card, UPI and bank details go straight to the payment provider; we never see or store them.</li>
         </ul>
@@ -35,7 +36,7 @@ const sections: LegalSection[] = [
       <ul>
         <li>To run your account and keep your saved items, tracked exams and history.</li>
         <li>To suggest careers, colleges and scholarships that fit your profile.</li>
-        <li>To remind you about dates for exams you track, in the app and by email.</li>
+        <li>To remind you about dates for exams you track: in the app, by email, and as phone notifications if you turn them on.</li>
         <li>To keep the site safe, for example limiting how fast messages can be sent to the chat assistant.</li>
       </ul>
     ),
@@ -63,6 +64,7 @@ const sections: LegalSection[] = [
           <li><strong>Google</strong> confirms who you are when you sign in.</li>
           <li><strong>Groq</strong> answers the chat assistant and AI advice (see above).</li>
           <li><strong>Brevo</strong> sends exam reminder emails to your email address.</li>
+          <li><strong>Your browser&apos;s notification service</strong> (Google for Chrome and Android, Apple for iPhone and Safari, Mozilla for Firefox) delivers phone notifications. It carries the reminder, such as an exam name and date, to your device.</li>
           <li><strong>Razorpay</strong> would handle payments if paid plans are switched on. Right now payments run in test mode and no money is taken.</li>
         </ul>
         <p>The {BRAND_NAME} team can see account details to run the site and handle problems. We will share data with authorities only when the law requires it.</p>
@@ -82,10 +84,10 @@ const sections: LegalSection[] = [
   },
   {
     id: 'emails',
-    label: 'Emails',
-    title: 'Emails from us',
+    label: 'Reminders',
+    title: 'Emails and phone notifications',
     body: (
-      <p>If you track exams, we send at most one reminder email a day when a date you care about is close. You can turn these off on <Link href="/my-exams">My exams</Link>, or with the unsubscribe link in any reminder email. We don&apos;t send marketing emails.</p>
+      <p>If you track exams, we send at most one reminder email and one phone notification a day when a date you care about is close. You can turn either off on <Link href="/my-exams">My exams</Link>; emails also have an unsubscribe link, and you can block notifications in your phone settings. We don&apos;t send marketing emails or notifications.</p>
     ),
   },
   {
@@ -97,9 +99,10 @@ const sections: LegalSection[] = [
         <ul>
           <li>See and edit your details on your <Link href="/profile">profile</Link>.</li>
           <li>Remove saved items on <Link href="/saved">Saved</Link>, and delete past matches on <Link href="/recommendation-history">Recommendation history</Link>.</li>
-          <li>To get a copy of your data, or to delete your account and everything linked to it, write to <Contact />. We will do it within 30 days.</li>
+          <li>Delete your account and everything linked to it yourself, at the bottom of your <Link href="/profile">profile</Link> page. It happens straight away.</li>
+          <li>To get a copy of your data, or if you can&apos;t sign in, write to <Contact />. We will do it within 30 days.</li>
         </ul>
-        <p>We keep your data while your account is open. When you ask us to delete your account, we remove your profile, saved items, history and reviews.</p>
+        <p>We keep your data while your account is open. When your account is deleted, we remove your profile, saved items, tracked exams, reminders, notifications, phone notification settings, history, reviews and subscription.</p>
       </>
     ),
   },
@@ -133,7 +136,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="26 November 2026"
+      updated="30 November 2026"
       intro={<p>{BRAND_NAME} helps students find careers, colleges, exams and scholarships. This page explains, in plain words, what we collect when you use it, why, and what you can do about it.</p>}
       sections={sections}
       other={{ href: '/terms', label: 'Terms of Use' }}

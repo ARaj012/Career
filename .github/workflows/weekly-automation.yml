@@ -99,6 +99,10 @@ jobs:
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           ALERTS_FROM_EMAIL: ${{ vars.ALERTS_FROM_EMAIL }}
           ALERTS_FROM_NAME: ${{ vars.ALERTS_FROM_NAME }}
+          # Phone notifications (optional; mock mode without them)
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          NEXT_PUBLIC_CONTACT_EMAIL: ${{ vars.NEXT_PUBLIC_CONTACT_EMAIL }}
         run: npx tsx scripts/exam-alerts.ts | tee -a automation.log
 
       # 22nd of the month, or on request: previous-year papers and answer keys

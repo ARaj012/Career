@@ -10,6 +10,8 @@ export type ScheduleRow = {
   exam_date_start: string | null
   exam_date_end: string | null
   result_date: string | null
+  admit_card_date?: string | null
+  answer_key_date?: string | null
   data_status: string | null
   source_url: string | null
   verified_at: string | null
@@ -27,7 +29,7 @@ function range(a: string | null, b: string | null) {
 }
 
 const dates = (s: ScheduleRow) =>
-  [s.registration_start, s.registration_end, s.exam_date_start, s.exam_date_end, s.result_date].filter(Boolean) as string[]
+  [s.registration_start, s.registration_end, s.admit_card_date, s.exam_date_start, s.exam_date_end, s.answer_key_date, s.result_date].filter(Boolean) as string[]
 
 /**
  * The cycle a student cares about: the earliest year that still has a date
@@ -219,6 +221,12 @@ export default function KeyDates({ schedules, officialUrl, estimate }: { schedul
                     <p className="font-medium text-gray-900 mt-1 text-sm sm:text-base">{formatDate(s.result_date) ?? 'Not announced'}</p>
                   </div>
                 </div>
+                {(s.admit_card_date || s.answer_key_date) && (
+                  <div className="flex flex-wrap gap-x-6 gap-y-1 mt-3 text-sm text-gray-700">
+                    {s.admit_card_date && <p><span className="text-gray-500">Admit card:</span> {formatDate(s.admit_card_date)}</p>}
+                    {s.answer_key_date && <p><span className="text-gray-500">Answer key:</span> {formatDate(s.answer_key_date)}</p>}
+                  </div>
+                )}
                 <StatusLine s={s} />
               </div>
             )

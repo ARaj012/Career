@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import DeleteAccountCard from '@/components/DeleteAccountCard'
 import { createClient } from '@/lib/supabase'
 import {
   User as UserIcon, Mail, GraduationCap, BookOpen, Target,
@@ -689,6 +690,8 @@ export default function ProfilePage() {
                 Get Career Recommendations →
               </Link>
             </div>
+
+            <DeleteAccountCard />
           </div>
         </div>
       </div>

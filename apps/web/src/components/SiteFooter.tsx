@@ -31,7 +31,8 @@ export default function SiteFooter() {
         <p>
           © 2026 {BRAND_NAME} · Built for Indian students ·{' '}
           <Link href="/privacy" className="hover:text-white transition">Privacy</Link> ·{' '}
-          <Link href="/terms" className="hover:text-white transition">Terms</Link>
+          <Link href="/terms" className="hover:text-white transition">Terms</Link> ·{' '}
+          <Link href="/refund" className="hover:text-white transition">Refunds</Link>
         </p>
         <p>Data from official sources: NIRF, exam boards and scholarship portals</p>
       </div>

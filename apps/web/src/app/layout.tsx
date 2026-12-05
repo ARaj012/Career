@@ -36,6 +36,8 @@ export const metadata: Metadata = {
     description: HOME_DESCRIPTION,
     siteName: BRAND_NAME,
   },
+  // Installed on an iPhone home screen: open full-screen with the short name
+  appleWebApp: { capable: true, title: BRAND_NAME, statusBarStyle: 'default' },
   twitter: {
     card: 'summary_large_image',
     title: HOME_TITLE,
@@ -46,6 +48,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  themeColor: '#ffffff',
 }
 
 export default function RootLayout({

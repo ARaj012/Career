@@ -96,6 +96,13 @@ describe('validateSchedule', () => {
     // GATE "2026" row holding 2027 exam dates
     expect(validateSchedule(2026, { exam_date_start: '2027-02-01' }, TODAY)[0]).toMatch(/does not match cycle year/)
   })
+  it('checks admit card and answer key dates against the exam', () => {
+    const base = { registration_end: '2026-10-12', exam_date_start: '2027-02-06', result_date: '2027-03-19' }
+    expect(validateSchedule(2027, { ...base, admit_card_date: '2027-01-07', answer_key_date: '2027-02-25' }, TODAY)).toEqual([])
+    expect(validateSchedule(2027, { ...base, admit_card_date: '2027-02-10' }, TODAY)).toContain('admit card comes after the exam starts')
+    expect(validateSchedule(2027, { ...base, answer_key_date: '2027-02-01' }, TODAY)).toContain('answer key is before the exam')
+    expect(validateSchedule(2027, { ...base, answer_key_date: '2027-03-25' }, TODAY)).toContain('answer key is after the result')
+  })
 })
 
 describe('validateScholarship', () => {

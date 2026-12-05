@@ -70,6 +70,8 @@ const FIELD_LABELS: Record<string, string> = {
   registration_end: 'Registration closes',
   exam_date_start: 'Exam starts',
   exam_date_end: 'Exam ends',
+  admit_card_date: 'Admit card',
+  answer_key_date: 'Answer key',
   result_date: 'Result',
   application_deadline: 'Deadline',
   amount_min: 'Amount (min)',

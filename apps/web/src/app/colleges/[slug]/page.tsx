@@ -13,6 +13,7 @@ import CutoffTrendsChart from "@/components/college/CutoffTrendsChart";
 import CutoffExplorer, { type OfficialCutoff } from "@/components/college/CutoffExplorer";
 import OfficialCollegeCutoffs, { type OfficialNoticeCutoff } from "@/components/college/OfficialCollegeCutoffs";
 import CollegeFaqs from "@/components/college/CollegeFaqs";
+import { JsonLd, faqPage } from "@/lib/structured-data";
 import CollegeScholarshipsSummary, { type InstituteScholarship, type LinkedScholarship } from "@/components/college/CollegeScholarshipsSummary";
 import CollegeReviews from "@/components/college/CollegeReviews";
 import EstimateNote from "@/components/EstimateNote";
@@ -314,6 +315,7 @@ export default async function CollegeDetailPage({
 
   return (
     <div className="min-h-screen bg-gray-50">
+      <JsonLd data={faqPage(faqs)} />
       {/* Accent bar */}
       <div
         className={`h-1.5 ${isTopRanked ? "bg-gradient-to-r from-yellow-400 to-orange-500" : "bg-gradient-to-r from-indigo-500 to-purple-600"}`}

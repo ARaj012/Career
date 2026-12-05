@@ -1,13 +1,18 @@
 'use client'
 
+import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import ChatWidget from '@/components/ChatWidget'
 import SiteFooter from '@/components/SiteFooter'
+import { startPwa } from '@/lib/pwa'
 
 export default function AppChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const isAdmin = pathname.startsWith('/admin')
+
+  // Offline page, phone notifications and the Install app card need the service worker
+  useEffect(() => { startPwa() }, [])
 
   return (
     <>
